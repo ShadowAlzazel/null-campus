@@ -1,4 +1,4 @@
-"""A hotel started the way a keeper starts it: entered and walked over its real door."""
+"""Buildings started the way a keeper starts them: entered and used over their real door."""
 
 import json
 import os
@@ -20,25 +20,27 @@ GARDEN = {
 
 
 class StartedTest(unittest.TestCase):
-    def setUp(self):
+    def start(self, kind, name):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        (Path(tmp.name) / "graph.json").write_text(json.dumps(GARDEN), encoding="utf-8")
+        home = Path(tmp.name) / f"{kind}s" / name.lower()
+        home.mkdir(parents=True)
+        (home / "graph.json").write_text(json.dumps(GARDEN), encoding="utf-8")
         with socket.socket() as spare:
             spare.bind(("127.0.0.1", 0))
             self.port = spare.getsockname()[1]
-        env = {**os.environ, "NULLCOLONY_DATA": tmp.name, "HOTEL_NAME": "Moonrise", "REGISTER_URL": "none"}
-        process = subprocess.Popen([sys.executable, "serve.py", "--port", str(self.port)], cwd=ROOT, env=env,
+        env = {**os.environ, "NULLCOLONY_DATA": tmp.name, "REGISTER_URL": "none"}
+        process = subprocess.Popen([sys.executable, "serve.py", kind, "--name", name, "--port", str(self.port)], cwd=ROOT, env=env,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(process.wait)
         self.addCleanup(process.terminate)
         for _ in range(100):
             try:
                 self.ask("/api/summary")
-                return
+                return home
             except (urllib.error.URLError, ConnectionError):
                 time.sleep(0.1)
-        self.fail("The hotel did not start.")
+        self.fail("The building did not start.")
 
     def ask(self, path, body=None, **headers):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -48,6 +50,7 @@ class StartedTest(unittest.TestCase):
             return json.loads(reply.read()), reply.headers.get("Mcp-Session-Id")
 
     def test_a_guest_enters_and_walks_to_a_room(self):
+        self.start("hotel", "Moonrise")
         self.ask("/api/colonies", {"name": "Garden", "intent": "Two lilies.", "capacity": 2})
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
         _hello, guest = self.ask("/mcp", message)
@@ -60,6 +63,13 @@ class StartedTest(unittest.TestCase):
         self.assertIn("You arrive in Garden and take a seat. Two lilies.", call("wait"))
         summary, _ = self.ask("/api/summary")
         self.assertEqual((summary["kind"], summary["name"], summary["seated"]), ("hotel", "Moonrise", 1))
+
+    def test_an_exchange_and_a_workshop_open_with_their_own_files(self):
+        for kind in ("exchange", "workshop"):
+            home = self.start(kind, "Night")
+            summary, _ = self.ask("/api/summary")
+            self.assertEqual((summary["kind"], summary["name"], summary["open"]), (kind, "Night", 0))
+            self.assertTrue((home / f"{kind}.json").exists())
 
 
 if __name__ == "__main__":

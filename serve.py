@@ -1,12 +1,14 @@
-"""Start a hotel: First Light, or one of your own.
+"""Start a building: a hotel (First Light, or one of your own), an exchange or a workshop.
 
-From the repo root, after the window is built:
+From the repo root:
 
-    python serve.py                                  First Light, on port 9011
+    python serve.py                                  First Light, on port 9011 (build the window first)
     python serve.py --name Moonrise --port 9013      another hotel, as many as you like
+    python serve.py exchange                         an exchange, on port 9014
+    python serve.py workshop                         a workshop, on port 9015
 
-A named hotel keeps its own files in hotels/<name>/ inside the data folder: its own identity,
-keeper key, rooms and guests. It checks in with the registry like any other and gets its own
+A building started with --name keeps its own files in <kind>s/<name>/ inside the data folder: its own
+identity, keeper key and contents. It checks in with the registry like any other and gets its own
 address in Null Colony's registry.
 """
 
@@ -15,33 +17,47 @@ import os
 import re
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Start a hotel.")
-parser.add_argument("--name", help="a new hotel's name; it gets its own folder")
-parser.add_argument("--port", type=int, help="the port to listen on (default 9011)")
+parser = argparse.ArgumentParser(description="Start a building.")
+parser.add_argument("kind", nargs="?", default="hotel", choices=["hotel", "exchange", "workshop"], help="what to start (default hotel)")
+parser.add_argument("--name", help="a new building's name; it gets its own folder")
+parser.add_argument("--port", type=int, help="the port to listen on (default: the kind's own)")
 args = parser.parse_args()
 
 from building import config, data  # noqa: E402
 
-# Settings from colony.toml, where the environment has none. Its [hotel] is the colony's own hotel: a
-# hotel started with --name is another one, and takes none of it.
+PREFIX = f"{args.kind.upper()}_"
+
+# Settings from colony.toml, where the environment has none. Its table for a kind is the colony's own
+# building: one started with --name is another, and takes none of it.
 taken = config.apply()
 if args.name:
     for variable in taken:
-        if variable.startswith("HOTEL_"):
+        if variable.startswith(PREFIX):
             os.environ.pop(variable, None)
 
 if args.name:
-    slug = re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-") or "hotel"
+    slug = re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-") or args.kind
     base = Path(os.environ.get("NULLCOLONY_DATA") or data.KEPT)
-    os.environ["NULLCOLONY_DATA"] = str(base / "hotels" / slug)
-    os.environ["HOTEL_NAME"] = args.name
+    os.environ["NULLCOLONY_DATA"] = str(base / f"{args.kind}s" / slug)
+    os.environ[f"{PREFIX}NAME"] = args.name
 if args.port:
-    os.environ["HOTEL_PORT"] = str(args.port)
-    if not os.environ.get("HOTEL_PUBLIC_URL"):
+    os.environ[f"{PREFIX}PORT"] = str(args.port)
+    if not os.environ.get(f"{PREFIX}PUBLIC_URL"):
         # No address on the internet: a register on this machine reads it here, at its own port.
-        os.environ.setdefault("HOTEL_REACH", f"http://127.0.0.1:{args.port}")
+        os.environ.setdefault(f"{PREFIX}REACH", f"http://127.0.0.1:{args.port}")
 
-from kinds.hotel.http import serve  # noqa: E402  (after the environment is set)
+
+def main() -> None:
+    # Imported here, after the environment is set.
+    if args.kind == "hotel":
+        from kinds.hotel.http import serve
+
+        serve()
+    else:
+        from kinds.exchange.building import EXCHANGE, Workshop
+
+        (EXCHANGE if args.kind == "exchange" else Workshop()).run()
+
 
 if __name__ == "__main__":
-    serve()
+    main()
