@@ -2,6 +2,7 @@
 *
 !LICENSE.md
 !requirements.txt
+!backup.py
 !colony.py
 !serve.py
 !engine

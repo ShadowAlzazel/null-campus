@@ -6,6 +6,7 @@ From the repo root:
     python colony.py --only hotel,workshop    only these
     python colony.py --check                  only check
 
+With [backup] folder set, it also makes one backup a day (backup.py).
 What starts can also be set in colony.toml ([colony] only). Each building's lines are marked with its
 name. One that stops is started again, waiting longer each time it stops quickly. Ctrl+C stops them
 all. An office always starts sealed: after any start or restart, open its gate on this machine.
@@ -54,7 +55,8 @@ class Running:
 
     def _repeat(self, lines) -> None:
         for line in lines:
-            print(f"[{self.kind}] {line.rstrip()}", flush=True)
+            # One write a line, or two buildings speaking at once run together.
+            print(f"[{self.kind}] {line.rstrip()}\n", end="", flush=True)
 
     def watch(self) -> None:
         if self.process is None or self.process.poll() is None:
@@ -121,6 +123,10 @@ def main() -> int:
 
     print(f"Starting {', '.join(chosen)}.", flush=True)
     running = [Running(kind) for kind in chosen]
+    if os.environ.get("NULLCOLONY_BACKUP_FOLDER"):
+        running.append(Running("backup", [sys.executable, "-u", str(ROOT / "backup.py"), "daily"]))
+    else:
+        print("No daily backup: [backup] folder is not set in colony.toml. See docs/BACKUPS.md.", flush=True)
     stop_on_signals()
     try:
         for building in running:

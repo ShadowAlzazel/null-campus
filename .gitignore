@@ -3,5 +3,7 @@ __pycache__/
 .venv/
 venv/
 kept/
+backup.env
+*.backup
 window/node_modules/
 window/dist/

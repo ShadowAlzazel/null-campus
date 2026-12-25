@@ -18,6 +18,7 @@ null-campus/
     mcp.py           the shared MCP framing
     listen.py        the web server, and who counts as "on this machine"
     data.py config.py pnp.py    kept files, colony.toml, the P = NP switch
+    backup.py        one encrypted file of everything kept: made, checked, restored
   kinds/
     hotel/           rooms on floors, seats, a board, chat, a handoff
       store.py         everything the hotel keeps, and who is where
@@ -41,11 +42,13 @@ null-campus/
     preflight.py     is everything ready, and every port free
   connectors/      other services, proven and read; they know no building
     github.py        is an event really GitHub's, and what does it say happened
+    turso.py         copies a Turso database into a SQLite file, with a token that can only read
   buildings/
     first-light/     its graph file
   window/          the keeper's window (Svelte), built into window/dist
   serve.py         starts a hotel, an exchange, a workshop or an office
-  colony.py        runs several together, and starts again one that stops
+  colony.py        runs several together, starts again one that stops, and makes the daily backup
+  backup.py        backups by hand: a key, make, check, restore (BACKUPS.md)
   colony.example.toml    settings in one file, to copy
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
@@ -83,6 +86,17 @@ kinds ──▶ building
 `HOTEL_TIMED_WALK=1` turns the seconds on, for a space people see drawn. The 3D First Light is what it is kept for, and is not built yet. It is one setting for the whole hotel. Not taken: a choice for each guest, until the 3D space shows what it needs.
 
 With it on, a guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
+
+## Who sees what in a hotel
+
+- **A whisper** is for two hotel IDs: the one that wrote it (`author`) and the one that sat under the name when it was sent (`reader`). A guest who takes the same name later does not get it. Where two seated guests share a name, a whisper to it is refused.
+- **Views.** `Colony.public()` is what is kept on disk, and what the keeper sees. `Colony.inside()` is what anyone who may look into the room sees: no whispers, and nobody's hotel ID. `/api/state`, `/api/enter` and `/api/colonies/<id>` give that one to all but the keeper.
+
+## Kept files and logs
+
+A building never starts over a kept file it cannot read. It stops and says so, and the file is left as it is.
+
+Each building writes `<kind>.log` beside its kept files: the time, the method, the path without what follows the `?`, and the status. No addresses, names, hotel IDs or keys. It holds about 4 MB at most, and backups leave it out.
 
 ## Adding a connector
 

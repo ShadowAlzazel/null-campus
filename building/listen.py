@@ -3,11 +3,27 @@
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from urllib.parse import urlparse
+
+REQUESTS = logging.getLogger("null-campus.requests")
+REQUESTS.propagate = False
+LOG_BYTES, LOGS_KEPT = 1_000_000, 3
+
+
+def keep_log(file: Path) -> None:
+    """Write one line for each request answered to this file, and let the oldest lines go."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    kept = RotatingFileHandler(file, maxBytes=LOG_BYTES, backupCount=LOGS_KEPT, encoding="utf-8")
+    kept.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%dT%H:%M:%S%z"))
+    REQUESTS.handlers[:] = [kept]
+    REQUESTS.setLevel(logging.INFO)
 
 
 class BodyHandler(BaseHTTPRequestHandler):
@@ -52,6 +68,12 @@ class BodyHandler(BaseHTTPRequestHandler):
             return int(self.headers.get("Content-Length") or 0) > self.max_body
         except ValueError:
             return True
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        # Never what follows the ?: hotel IDs and keys travel there. Never who asked.
+        asked = getattr(self, "path", "").partition("?")[0][:200]
+        method = getattr(self, "command", None) or "-"
+        REQUESTS.info("%s %s %s", method[:16], "".join(c if c.isprintable() else "?" for c in asked), int(code))
 
     def send_response(self, code: int, message: str | None = None) -> None:
         if getattr(self, "_raw", b"") is None:
