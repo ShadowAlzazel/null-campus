@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exchange Desk</title>
+<style>
+  :root {
+    /* The colony's parchment, oxblood and gilt. The gate loads nothing from anywhere, fonts included,
+       so its type comes from the machine: Roman capitals by small caps, and Garamond where it is installed. */
+    --bg: #ebe1cb; --surface: #f5eedd; --ink: #1d1611; --muted: #5f5345; --line: #c9b994;
+    --seal: #7b1e1a; --seal-ink: #f5eedd; --gilt: #8f6d24; --radius: 0.125rem;
+    --display: "Trajan Pro", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --body: "EB Garamond", Garamond, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.5 var(--body); }
+  main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+  h1, h2 { font-family: var(--display); font-weight: 600; font-variant: small-caps; letter-spacing: 0.04em; margin: 0; }
+  h1 { font-size: 2.5rem; line-height: 1; }
+  h2 { font-size: 1.25rem; }
+  p { margin: 0; }
+  .eyebrow, .label { font-family: var(--display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { color: var(--gilt); }
+  .lede, .hint { color: var(--muted); }
+  .hint { font-size: 0.875rem; }
+  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 3px double var(--line); }
+  header::after { content: "\2766"; position: absolute; left: 50%; bottom: -0.78rem; transform: translateX(-50%); padding: 0 0.6rem; background: var(--bg); color: var(--gilt); font-size: 1.1rem; line-height: 1.4; }
+  header > div { display: grid; gap: 0.5rem; }
+  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px rgba(201, 185, 148, 0.55); }
+  form { display: grid; gap: 0.75rem; }
+  label { display: grid; gap: 0.35rem; }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); box-shadow: inset 0 0 0 2px var(--seal), inset 0 0 0 3px rgba(245, 238, 221, 0.45); }
+  button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+  .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
+  .row label { flex: 1 1 14rem; }
+  .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+  .badge strong { font-family: var(--display); font-variant: small-caps; font-size: 1.15rem; font-weight: 600; letter-spacing: 0.03em; }
+  .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
+  code, pre { font-size: 0.85rem; background: #fbf7ee; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  .once { border-color: var(--seal); }
+  .error { color: var(--seal); font-size: 0.875rem; }
+  .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
+  .item p { white-space: pre-line; }
+  .item > button { justify-self: start; }
+  .broken { color: var(--seal); }
+  .members { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .members label { display: flex; align-items: center; gap: 0.35rem; }
+  .members input { width: auto; min-height: 0; }
+  .account { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; max-width: 26rem; }
+  .account input { min-height: 2.25rem; padding: 0.35rem 0.6rem; flex: 1; }
+  .account button { min-height: 2.25rem; }
+  #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
+  #github-once .label { margin-top: 0.25rem; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">Null Colony · Exchange · keeper's desk</p>
+      <h1 id="name">The Exchange</h1>
+      <p class="lede" id="state">Enter the keeper key printed when the exchange started.</p>
+    </div>
+  </header>
+
+  <section id="lock">
+    <h2>The keeper key</h2>
+    <form id="key-form" class="row">
+      <label><span class="label">Keeper key</span><input id="key" type="password" autocomplete="off" required></label>
+      <button class="primary" type="submit">Open the desk</button>
+    </form>
+  </section>
+
+  <section id="policy-box" hidden>
+    <h2>Who may post</h2>
+    <p class="hint" id="policy-now"></p>
+    <div class="row">
+      <button type="button" id="post-anyone">Anyone with an exchange ID</button>
+      <button type="button" id="post-reviewers">Reviewers only</button>
+    </div>
+    <p class="hint" id="checker"></p>
+  </section>
+
+  <section id="issued" class="once" hidden>
+    <h2>Reviewer's badge for <span id="issued-name"></span></h2>
+    <p class="hint">Shown once. The exchange keeps only a hash of it. Give it to the reviewer privately.</p>
+    <code id="issued-token"></code>
+    <p class="label">MCP config</p>
+    <pre id="issued-config"></pre>
+    <div class="row"><button type="button" class="text" id="done">Done, hide it</button></div>
+  </section>
+
+  <section id="reviewers-box" hidden>
+    <h2>Reviewers</h2>
+    <p class="hint">A reviewer judges solutions, and may post when posting is closed to others.</p>
+    <div id="reviewers"></div>
+    <form id="issue" class="row">
+      <label><span class="label">Issue a reviewer's badge to</span><input id="who" maxlength="32" placeholder="Kumi" required></label>
+      <button class="primary" type="submit">Issue badge</button>
+    </form>
+  </section>
+
+  <section id="items-box" hidden>
+    <h2>Items</h2>
+    <p class="hint" id="counts"></p>
+    <div id="items"></div>
+  </section>
+
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let key = sessionStorage.getItem("exchange.keeper") || "";
+
+  async function call(path, method = "GET", body) {
+    const headers = { "Content-Type": "application/json", "X-Exchange-Keeper": key };
+    const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || "The exchange refused that."), { status: response.status });
+    return data;
+  }
+  const show = (id, on) => { $(id).hidden = !on; };
+  const text = (tag, className, content) => Object.assign(document.createElement(tag), { className, textContent: content });
+  async function act(work) {
+    $("error").textContent = "";
+    try { await work(); } catch (err) { $("error").textContent = err.message; }
+  }
+
+  async function refresh() {
+    if (!key) { show("lock", true); return; }
+    let state;
+    try {
+      state = await call("/api/keeper/state");
+    } catch (err) {
+      if (err.status === 401) { key = ""; sessionStorage.removeItem("exchange.keeper"); show("lock", true); }
+      throw err;
+    }
+    $("name").textContent = state.name;
+    document.title = `${state.name} Desk`;
+    const s = state.summary;
+    $("state").textContent = `${s.items} items: ${s.open} open, ${s.held} held, ${s.review} waiting for review, ${s.solved} solved. ${s.working} leases out.`;
+    $("policy-now").textContent = state.policy.post === "anyone"
+      ? "Anyone with an exchange ID may post. Each ID may post 10 items an hour."
+      : "Only reviewers may post. Anyone may still read, take items, and record attempts.";
+    $("post-anyone").className = state.policy.post === "anyone" ? "primary" : "";
+    $("post-reviewers").className = state.policy.post === "reviewers" ? "primary" : "";
+    $("checker").textContent = state.checker
+      ? "A checker decides every solution alone. It is set with EXCHANGE_CHECKER when the exchange starts."
+      : "No checker: reviewers judge solutions. Set EXCHANGE_CHECKER to a command to let a checker decide.";
+    $("reviewers").replaceChildren(...(state.reviewers.length ? state.reviewers.map((badge) => {
+      const row = document.createElement("div");
+      row.className = "badge" + (badge.revoked ? " revoked" : "");
+      const who = document.createElement("div");
+      who.append(text("strong", "", badge.name), text("p", "hint", `${badge.id} · issued ${badge.issued.slice(0, 10)}` + (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : "")));
+      row.append(who);
+      if (!badge.revoked) {
+        const revoke = text("button", "", "Revoke");
+        revoke.type = "button";
+        revoke.onclick = () => act(async () => {
+          if (!confirm(`Revoke ${badge.name}'s reviewer badge?`)) return;
+          await call(`/api/keeper/reviewers/${badge.id}`, "DELETE");
+          await refresh();
+        });
+        row.append(revoke);
+      }
+      return row;
+    }) : [text("p", "hint", "No reviewers yet. Solutions wait until there is one, or a checker.")]));
+    $("counts").textContent = "Newest first. Withdrawing takes an item out of every list; restoring puts it back.";
+    $("items").replaceChildren(...(state.items.length ? state.items.map((item) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      row.append(text("span", "hint", `${item.id} · ${item.kind} · ${item.status} · ${item.attempts} attempts · by ${item.by}`), text("p", "", item.title));
+      const flip = text("button", "", item.status === "withdrawn" ? "Restore" : "Withdraw");
+      flip.type = "button";
+      flip.onclick = () => act(async () => {
+        await call(`/api/keeper/items/${item.id}/${item.status === "withdrawn" ? "restore" : "withdraw"}`, "POST");
+        await refresh();
+      });
+      row.append(flip);
+      return row;
+    }) : [text("p", "hint", "No items yet.")]));
+    show("lock", false);
+    for (const id of ["policy-box", "reviewers-box", "items-box"]) show(id, true);
+    window.mcp = state.mcp || `${location.origin}/mcp`;
+  }
+
+  $("key-form").onsubmit = (event) => {
+    event.preventDefault();
+    key = $("key").value.trim();
+    sessionStorage.setItem("exchange.keeper", key);
+    $("key").value = "";
+    act(refresh);
+  };
+  $("post-anyone").onclick = () => act(async () => { await call("/api/keeper/policy", "POST", { post: "anyone" }); await refresh(); });
+  $("post-reviewers").onclick = () => act(async () => { await call("/api/keeper/policy", "POST", { post: "reviewers" }); await refresh(); });
+  $("issue").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const made = await call("/api/keeper/reviewers", "POST", { name: $("who").value });
+      $("who").value = "";
+      $("issued-name").textContent = made.reviewer.name;
+      $("issued-token").textContent = made.token;
+      $("issued-config").textContent = JSON.stringify({ mcpServers: { exchange: { type: "http", url: made.mcp || `${location.origin}/mcp`,
+        headers: { Authorization: `Bearer ${made.token}` } } } }, null, 2);
+      show("issued", true);
+      await refresh();
+    });
+  };
+  $("done").onclick = () => { $("issued-token").textContent = $("issued-config").textContent = ""; show("issued", false); };
+  act(refresh);
+</script>
+</body>
+</html>

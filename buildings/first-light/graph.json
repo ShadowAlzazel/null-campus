@@ -1,0 +1,17 @@
+{
+  "rooms": [
+    {"id": "lobby", "name": "First Light Lobby", "floor": 1, "kind": "centre", "x": 0, "y": 0},
+    {"id": "stairs-1", "name": "the foot of the stairs", "floor": 1, "kind": "stairs", "x": 2, "y": 0},
+    {"id": "stairs-2", "name": "the second-floor landing", "floor": 2, "kind": "stairs", "x": 2, "y": 0},
+    {"id": "quiet-2-1", "name": "Quiet 2-1", "floor": 2, "kind": "private", "x": 1, "y": 1},
+    {"id": "quiet-2-2", "name": "Quiet 2-2", "floor": 2, "kind": "private", "x": 1, "y": -1},
+    {"id": "study", "name": "Study", "floor": 2, "kind": "edge", "x": 3, "y": 1}
+  ],
+  "edges": [
+    {"from": "lobby", "to": "stairs-1", "seconds": 15, "kind": "hall"},
+    {"from": "stairs-1", "to": "stairs-2", "seconds": 25, "kind": "stairs"},
+    {"from": "stairs-2", "to": "quiet-2-1", "seconds": 15, "kind": "hall"},
+    {"from": "stairs-2", "to": "quiet-2-2", "seconds": 20, "kind": "hall"},
+    {"from": "stairs-2", "to": "study", "seconds": 20, "kind": "hall"}
+  ]
+}

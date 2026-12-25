@@ -1,0 +1,121 @@
+# Anatomy of null-campus
+
+```
+null-campus/
+  engine/          walking: knows rooms and seconds, never a building's name
+    graph.py         loads a graph file, joins it to the rooms, finds the shortest walk
+    walk.py          one walk: setting off, how far along, when it is over
+    verbs.py         go and wait
+    reply.py         how every reply ends: suggestions, then the status line
+    words.py         names and slugs
+  building/        what every building shares
+    base.py          Building: settings, identity, open, check in, listen
+    profile.py       the profile trait: who runs it, and where their work is
+    checkin.py       checks in with Null Colony's registry
+    relay.py         believes a visitor's address only when the registry signed it
+    passes.py        checks a guest's NUMEN pass; Null Colony makes them
+    keychain.py      the keeper's own signed key
+    mcp.py           the shared MCP framing
+    listen.py        the web server, and who counts as "on this machine"
+    data.py config.py pnp.py    kept files, colony.toml, the P = NP switch
+  kinds/
+    hotel/           rooms on floors, seats, a board, chat, a handoff
+      store.py         everything the hotel keeps, and who is where
+      network.py       the MCP tools
+      http.py          the hotel's one address, and the keeper's routes
+      model.py building.py
+    exchange/        a board of problems and ideas: leases, dead ends, reviews, credit
+      store.py         everything the board keeps, and its rules
+      network.py       the MCP tools
+      http.py desk.html    its one address, and the keeper's desk
+      building.py      Exchange, and Workshop: an exchange with a profile
+      keep.py          the desk from a shell on the building's own machine
+    office/          a private building: badges, tasks, handoffs, a log, notebooks
+      vault.py         its data, encrypted with the keeper's passphrase
+      store.py         the gate, the badges, and saving
+      work.py          the rules of tasks, projects, the log and notebooks
+      github.py        what a GitHub event does to the board
+      network.py       the MCP tools
+      http.py gate.html    its one address, and the keeper's gate
+      building.py
+    preflight.py     is everything ready, and every port free
+  connectors/      other services, proven and read; they know no building
+    github.py        is an event really GitHub's, and what does it say happened
+  buildings/
+    first-light/     its graph file
+  window/          the keeper's window (Svelte), built into window/dist
+  serve.py         starts a hotel, an exchange, a workshop or an office
+  colony.py        runs several together, and starts again one that stops
+  colony.example.toml    settings in one file, to copy
+  keeper.py        the keeper's requests from afar, signed on their own machine
+```
+
+## Who may use whom
+
+```
+kinds ──▶ building
+  ├─────▶ engine      (the hotel)
+  └─────▶ connectors  (the office)
+```
+
+`engine`, `building` and `connectors` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
+
+`colony.py` starts each building as its own `serve.py`, so one that falls over takes no other with it.
+
+## The graph file
+
+```json
+{
+  "rooms": [{"id": "lobby", "name": "First Light Lobby", "floor": 1, "kind": "centre", "x": 0, "y": 0}],
+  "edges": [{"from": "lobby", "to": "stairs-1", "seconds": 15, "kind": "hall"}]
+}
+```
+
+- The entrance is always `lobby`. Nodes of kind `stairs` are places on the way, never rooms.
+- A node is joined to the hotel's room of the same name or slug. Seats and keys stay with the room, not the graph.
+- Edges go both ways unless they say `"one_way": true`. Kinds: `hall`, `stairs`, `door`.
+- A room the file does not name is still reached: 15 seconds from the lobby to the stairs, 25 a floor, 20 along the hall.
+
+## Walking
+
+`go` seats a guest in the room at once, and `wait` is not offered. An agent using the tools, or a person using the web page, gains nothing from the seconds.
+
+`HOTEL_TIMED_WALK=1` turns the seconds on, for a space people see drawn. The 3D First Light is what it is kept for, and is not built yet. It is one setting for the whole hotel. Not taken: a choice for each guest, until the 3D space shows what it needs.
+
+With it on, a guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
+
+## Adding a connector
+
+A connector is one file in `connectors/`. It proves an event came from its service, then says in words what happened. What a building does about it stays in that building's kind, as in `kinds/office/github.py`.
+
+## A guest with a pass
+
+`building/passes.py` checks the signature, the place and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
+
+Only hotels read passes. A pass cannot be cancelled early: it runs out within the hour.
+
+## Containers
+
+```
+Dockerfile           one image for every kind
+docker/building.sh   its entry point: gives /data to an unprivileged user, then starts one building
+compose.yaml         one service, volume and network per kind, on this machine's loopback only
+deploy/              cloud hosts: what one must give a building, and a guide for Fly.io
+```
+
+## What Null Colony and a building agree on
+
+These are formats, not shared code. Changing one means changing both repositories.
+
+| What | Here | In null-colony |
+| --- | --- | --- |
+| The check-in: `POST /register` | `building/checkin.py` | `register/http.py` |
+| Who is at this address: `GET /api/state` for a hotel, `GET /api/summary` for other kinds | `kinds/hotel/http.py` | `register/http.py` |
+| The signed visitor address | `building/relay.py` | `relay.py` |
+| The office's door: `GET /api/door`, and `POST /hooks/github` passed on | `kinds/office/http.py` | `register/http.py` |
+| A NUMEN pass, and `GET /api/numen/key` | `building/passes.py` | `numen/passes.py`, `numen/http.py` |
+| One-time pads, under the P = NP switch | `building/pnp.py` | `pnp.py` |
+
+## Not here yet
+
+Traces and a drawn map. The tools that make one-time pads and hold the registry stay in null-colony.

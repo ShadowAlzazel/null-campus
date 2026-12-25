@@ -1,0 +1,81 @@
+# Buildings in containers. Name the ones you want:
+#
+#     docker compose up -d --build hotel
+#     docker compose up -d --build exchange workshop
+#
+# Settings come from a .env file beside this one (docs/CONTAINERS.md). Each building has its own volume
+# for its kept files, and its own network, so none can reach another. Every port is published on this
+# machine's loopback only: your own web server, on this machine, is the one door from the internet.
+
+x-building: &building
+  image: null-campus
+  build: .
+  restart: unless-stopped
+
+x-shared: &shared
+  REGISTER_URL: ${REGISTER_URL:-https://nullcolony.net}
+  # Every port below is on this machine's loopback, so what comes through a container's gateway is this
+  # machine: the keeper's windows open from it. Never set this where a port is open to the internet.
+  NULLCOLONY_TRUST_GATEWAY: "1"
+
+services:
+  hotel:
+    <<: *building
+    command: ["hotel"]
+    environment:
+      <<: *shared
+      HOTEL_NAME: ${HOTEL_NAME:-}
+      HOTEL_PUBLIC_URL: ${HOTEL_PUBLIC_URL:-}
+    ports: ["127.0.0.1:9011:9011"]
+    volumes: ["hotel:/data"]
+    networks: [hotel]
+
+  office:
+    <<: *building
+    command: ["office"]
+    environment:
+      <<: *shared
+      OFFICE_NAME: ${OFFICE_NAME:-}
+      OFFICE_PUBLIC_URL: ${OFFICE_PUBLIC_URL:-}
+    ports: ["127.0.0.1:9012:9012"]
+    volumes: ["office:/data"]
+    networks: [office]
+
+  exchange:
+    <<: *building
+    command: ["exchange"]
+    environment:
+      <<: *shared
+      EXCHANGE_NAME: ${EXCHANGE_NAME:-}
+      EXCHANGE_PUBLIC_URL: ${EXCHANGE_PUBLIC_URL:-}
+      EXCHANGE_KEEPER_PUBLIC: ${EXCHANGE_KEEPER_PUBLIC:-}
+    ports: ["127.0.0.1:9014:9014"]
+    volumes: ["exchange:/data"]
+    networks: [exchange]
+
+  workshop:
+    <<: *building
+    command: ["workshop"]
+    environment:
+      <<: *shared
+      WORKSHOP_NAME: ${WORKSHOP_NAME:-}
+      WORKSHOP_PUBLIC_URL: ${WORKSHOP_PUBLIC_URL:-}
+      WORKSHOP_OWNERS: ${WORKSHOP_OWNERS:-}
+      WORKSHOP_ABOUT: ${WORKSHOP_ABOUT:-}
+      WORKSHOP_LINKS: ${WORKSHOP_LINKS:-}
+      WORKSHOP_KEEPER_PUBLIC: ${WORKSHOP_KEEPER_PUBLIC:-}
+    ports: ["127.0.0.1:9015:9015"]
+    volumes: ["workshop:/data"]
+    networks: [workshop]
+
+volumes:
+  hotel:
+  office:
+  exchange:
+  workshop:
+
+networks:
+  hotel:
+  office:
+  exchange:
+  workshop:
