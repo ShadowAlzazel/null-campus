@@ -22,6 +22,7 @@ KEYS = {
     ("register", "public"): "REGISTER_PUBLIC",
     ("register", "port"): "REGISTER_PORT",
     ("register", "gateway"): "REGISTER_GATEWAY",
+    ("numen", "public"): "NUMEN_PUBLIC",
     ("hotel", "name"): "HOTEL_NAME",
     ("hotel", "port"): "HOTEL_PORT",
     ("hotel", "public_url"): "HOTEL_PUBLIC_URL",

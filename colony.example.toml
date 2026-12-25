@@ -1,0 +1,19 @@
+# Settings in one file, read by colony.py and serve.py. Copy this to colony.toml and change what you
+# need. Settings only, never secrets. An environment variable that is set wins over the file.
+# building/config.py lists every setting.
+
+[colony]
+only = ["hotel", "exchange"]              # what `python colony.py` starts
+# data = "C:/colony-data"                 # where kept files live (default: kept/, beside the code)
+
+[register]
+url = "https://nullcolony.net"            # where the buildings check in; "none" for nowhere
+
+[hotel]
+name = "My Hotel"
+# public_url = "https://example.net/b/hotel"    # its public HTTPS address; without one it is not listed
+# listed = false                          # checks in, but only its link finds it
+
+[exchange]
+name = "My Exchange"
+# public_url = "https://example.net/b/exchange"

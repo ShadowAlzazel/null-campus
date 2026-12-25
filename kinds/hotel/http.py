@@ -14,7 +14,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from building import data, pnp, relay
+from building import data, passes, pnp, relay
 from building.listen import BodyHandler, made_here
 from engine import graph
 from kinds.hotel.building import HOTEL, PLAN, lobby_name
@@ -275,9 +275,18 @@ class Handler(BodyHandler):
         compact = self._compact()
 
         address = self._caller()
+        guest = None
+        token = self._bearer()
+        if passes.is_pass(token):
+            try:
+                guest = passes.guest(token, HOTEL.identity()["id"])
+            except passes.PassError as exc:
+                asked = body.get("id") if isinstance(body, dict) else None
+                self._json(401, {"jsonrpc": "2.0", "id": asked, "error": {"code": -32001, "message": str(exc)}})
+                return
 
         def mcp_handle_for(item, current):
-            return handle_hotel(STORE, item, current, presented, address, compact)
+            return handle_hotel(STORE, item, current, presented, address, compact, guest=guest)
 
         if isinstance(body, list):
             responses = []
@@ -320,10 +329,13 @@ class Handler(BodyHandler):
         key = (self.headers.get("X-Keeper-Key") or "").strip()
         return bool(key) and secrets.compare_digest(key, HOTEL.identity().get("keeper") or "")
 
-    def _presented_key(self) -> str:
+    def _bearer(self) -> str:
         auth = self.headers.get("Authorization") or ""
-        if auth.lower().startswith("bearer "):
-            return auth[7:].strip()
+        return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+    def _presented_key(self) -> str:
+        if self._bearer():
+            return self._bearer()
         header = (self.headers.get("X-Colony-Key") or "").strip()
         if header:
             return header
@@ -391,7 +403,7 @@ class Handler(BodyHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, Accept")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, Accept, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
         if session:
