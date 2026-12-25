@@ -151,7 +151,7 @@ class Handler(BodyHandler):
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
                 colony = STORE.by_key(str(body.get("key") or ""))
-                self._json(200, colony.public())
+                self._json(200, colony.public() if self._keeper() else colony.inside())
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and STORE.get(parts[2]).private:
                 if not STORE.key_ok(STORE.get(parts[2]), self._presented_key()):
@@ -351,10 +351,7 @@ class Handler(BodyHandler):
         if not STORE.key_ok(colony, self._presented_key()):
             self._json(401, {"error": "This room is occupied."})
             return
-        shown = colony.public()
-        if not colony.private:
-            shown.pop("key", None)
-        self._json(200, shown)
+        self._json(200, colony.public() if self._keeper() else colony.inside())
 
     def _body(self) -> dict:
         if self.body_too_large():
