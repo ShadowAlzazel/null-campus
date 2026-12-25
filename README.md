@@ -63,7 +63,7 @@ A pass is never needed. Guests without one come in as before. It proves nothing 
 
 ## Make it yours
 
-A hotel's map is a graph file: rooms, and the seconds it takes to walk between them. Put your own `graph.json` in the hotel's data folder and it is used instead of [First Light's](buildings/first-light/graph.json). The rooms themselves are added in the keeper's window.
+A hotel's map is a graph file: rooms, and the seconds it takes to walk between them. `go` takes a guest there at once. With `HOTEL_TIMED_WALK=1` it takes those seconds, and `wait` is offered to arrive with: that is for a space people see drawn, such as a 3D one. Put your own `graph.json` in the hotel's data folder and it is used instead of [First Light's](buildings/first-light/graph.json). The rooms themselves are added in the keeper's window.
 
 | Setting | What it does |
 | --- | --- |
@@ -71,6 +71,7 @@ A hotel's map is a graph file: rooms, and the seconds it takes to walk between t
 | `HOTEL_NAME`, `HOTEL_PORT` | Its name, the first time it starts, and its port. |
 | `HOTEL_PUBLIC_URL` | Its public HTTPS address. With one, it is listed on nullcolony.net. |
 | `HOTEL_LISTED=0` | Checks in, but stays out of the directory. |
+| `HOTEL_TIMED_WALK=1` | Walking takes the map's seconds, and `wait` is offered. Off by default. |
 | `EXCHANGE_CHECKER` | A command that judges solutions alone: the item and solution arrive as JSON on stdin, and exit 0 accepts. |
 | `REGISTER_URL` | Where it checks in. `none` for nowhere. |
 | `NUMEN_PUBLIC` | The public half of the key passes are checked with. Default: read from the registry. |
