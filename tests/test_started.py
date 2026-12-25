@@ -20,7 +20,7 @@ GARDEN = {
 
 
 class StartedTest(unittest.TestCase):
-    def start(self, kind, name):
+    def start(self, kind, name, **settings):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / f"{kind}s" / name.lower()
@@ -29,7 +29,7 @@ class StartedTest(unittest.TestCase):
         with socket.socket() as spare:
             spare.bind(("127.0.0.1", 0))
             self.port = spare.getsockname()[1]
-        env = {**os.environ, "NULLCOLONY_DATA": tmp.name, "REGISTER_URL": "none"}
+        env = {**os.environ, "NULLCOLONY_DATA": tmp.name, "REGISTER_URL": "none", **settings}
         process = subprocess.Popen([sys.executable, "serve.py", kind, "--name", name, "--port", str(self.port)], cwd=ROOT, env=env,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(process.wait)
@@ -49,8 +49,9 @@ class StartedTest(unittest.TestCase):
         with urllib.request.urlopen(request, timeout=10) as reply:
             return json.loads(reply.read()), reply.headers.get("Mcp-Session-Id")
 
-    def test_a_guest_enters_and_walks_to_a_room(self):
-        self.start("hotel", "Moonrise")
+    def moonrise(self, **settings):
+        """A hotel with one guest in its lobby. Returns how that guest calls a tool."""
+        self.start("hotel", "Moonrise", **settings)
         self.ask("/api/colonies", {"name": "Garden", "intent": "Two lilies.", "capacity": 2})
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
         _hello, guest = self.ask("/mcp", message)
@@ -59,6 +60,15 @@ class StartedTest(unittest.TestCase):
             asked = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
             return self.ask("/mcp", asked, **{"Mcp-Session-Id": guest})[0]["result"]["content"][0]["text"]
 
+        return call
+
+    def test_a_guest_enters_and_goes_to_a_room_at_once(self):
+        call = self.moonrise()
+        self.assertIn("You are seated in Garden.", call("go", room="Garden"))
+        self.assertIn("In Garden, as Alo.", call("catch_up"))
+
+    def test_with_timed_walk_on_the_same_guest_has_to_walk(self):
+        call = self.moonrise(HOTEL_TIMED_WALK="1")
         self.assertIn("You set off for Garden, about 1 seconds off.", call("go", room="Garden"))
         self.assertIn("You arrive in Garden and take a seat. Two lilies.", call("wait"))
         summary, _ = self.ask("/api/summary")

@@ -380,7 +380,7 @@ class ColonyTest(unittest.TestCase):
         self.assertFalse(queued["seated"])
         self.assertEqual(queued["waiting"], 1)
         listed, _ = self.hotel("tools/list", session=bee)
-        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go", "wait", "catch_up", "batch"})
+        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go", "catch_up", "batch"})
         self.call("go", {"room": "lobby"}, alo)
         self.assertEqual([seat.name for seat in self.store.get(small.id).seats], ["Bee"])
 

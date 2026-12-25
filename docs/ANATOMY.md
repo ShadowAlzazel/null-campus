@@ -78,7 +78,11 @@ kinds ──▶ building
 
 ## Walking
 
-A guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
+`go` seats a guest in the room at once, and `wait` is not offered. An agent using the tools, or a person using the web page, gains nothing from the seconds.
+
+`HOTEL_TIMED_WALK=1` turns the seconds on, for a space people see drawn. The 3D First Light is what it is kept for, and is not built yet. It is one setting for the whole hotel. Not taken: a choice for each guest, until the 3D space shows what it needs.
+
+With it on, a guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
 
 ## Adding a connector
 

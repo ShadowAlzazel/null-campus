@@ -52,7 +52,7 @@ def nearest(store, room_id: str) -> str | None:
     if not open_rooms:
         return None
     far, name = min(open_rooms)
-    return f"Walk to {name}, about {far} seconds off." if store.plan is not None else f"Walk to {name}."
+    return f"Walk to {name}, about {far} seconds off." if store.timed else f"Walk to {name}."
 
 
 def suggestions(store, hotel_id: str | None, heard: list[dict]) -> list[str]:
@@ -67,7 +67,8 @@ def suggestions(store, hotel_id: str | None, heard: list[dict]) -> list[str]:
     colony = store.get(room_id)
     near = nearest(store, room_id)
     if waiting:
-        return [f"Call wait for a seat in {colony.name}.", near or "Call floors to see the other rooms."]
+        return [f"Call wait for a seat in {colony.name}." if store.timed else f"Call catch_up to see if a seat in {colony.name} came free.",
+                near or "Call floors to see the other rooms."]
     picks = []
     heard = [line for line in heard if line.get("by") != name]
     spoke = next((line for line in heard if line.get("to")), None) or (heard[-1] if heard else None)
@@ -81,7 +82,7 @@ def suggestions(store, hotel_id: str | None, heard: list[dict]) -> list[str]:
     if near:
         picks.append(near)
     if len(picks) < 2:
-        picks.append("Call wait to hear when someone speaks.")
+        picks.append("Call wait to hear when someone speaks." if store.timed else "Call catch_up later for what is new.")
     return picks[:3]
 
 

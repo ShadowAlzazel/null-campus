@@ -1,4 +1,4 @@
-"""Walking: rooms as a graph, go takes real time, wait, and how every reply ends."""
+"""Walking: go at once, or with a graph file in real time with wait; and how every reply ends."""
 
 import time
 import unittest
@@ -141,6 +141,12 @@ class WalkingTest(unittest.TestCase):
         again.sweep()
         self.assertEqual([seat.name for seat in again.get(self.study.id).seats], ["Alo"])
 
+    def test_only_a_timed_hotel_offers_wait(self):
+        listed = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, self.enter("Alo"))[0]
+        tools = {tool["name"]: tool["description"] for tool in listed["result"]["tools"]}
+        self.assertIn("wait", tools)
+        self.assertIn("takes time", tools["go"])
+
     def test_every_reply_ends_with_suggestions_then_the_status_line(self):
         alo = self.enter("Alo")
         for tool, arguments in (("floors", {}), ("catch_up", {}), ("board", {"body": "Hello, hearth."})):
@@ -167,6 +173,48 @@ class WalkingTest(unittest.TestCase):
         self.assertIn(reply.weather(moment), reply.WEATHER)
 
 
+class AtOnceTest(unittest.TestCase):
+    """Without a timed walk: go arrives, nothing speaks of seconds, and wait is not offered."""
+
+    setUp, tearDown = WalkingTest.setUp, WalkingTest.tearDown
+    enter, call, text = WalkingTest.enter, WalkingTest.call, WalkingTest.text
+
+    def first_light(self):
+        return Store(Path(self.tmp.name) / "state.json", lobby_name="First Light Lobby", clock=self.clock, sleep=self.clock.sleep)
+
+    def test_go_then_chat_in_one_batch(self):
+        alo = self.enter("Alo")
+        done = self.call("batch", {"calls": [{"tool": "go", "arguments": {"room": "Study"}},
+                                             {"tool": "chat", "arguments": {"body": "Morning."}}]}, alo)
+        self.assertNotIn("stopped", self.text(done).lower())
+        self.assertEqual([line.body for line in self.store.get(self.study.id).chat], ["Morning."])
+        self.assertEqual(self.clock.now, 1_000_000.0)
+
+    def test_nothing_a_guest_reads_mentions_time_or_wait(self):
+        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        first, alo = handle_hotel(self.store, hello, None)
+        again = handle_hotel(self.store, hello, alo)[0]
+        listed = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, alo)[0]
+        short = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, alo, compact=True)[0]
+        read = [first["result"]["instructions"], again["result"]["instructions"], str(listed), str(short)]
+        read += [self.text(self.call(tool, {}, alo)) for tool in ("floors", "catch_up", "room")]
+        read.append(self.text(self.call("go", {"room": "Study"}, alo)))
+        for said in read:
+            self.assertNotRegex(said, r"\bwait to\b|call wait|'wait'|seconds|takes time")
+
+    def test_wait_from_an_old_tool_list_is_answered_plainly(self):
+        refused = self.call("wait", {}, self.enter("Alo"))
+        self.assertIn("go takes you to a room at once", refused["error"]["message"])
+
+    def test_someone_on_the_stairs_when_the_setting_is_turned_off_arrives(self):
+        timed = WalkingTest.first_light(self)
+        alo = self.enter("Alo", timed)
+        self.call("go", {"room": "Study"}, alo, timed)
+        off = self.first_light()
+        self.call("floors", {}, alo, off)
+        self.assertEqual([seat.name for seat in off.get(self.study.id).seats], ["Alo"])
+
+
 class GraphTest(unittest.TestCase):
     def test_another_building_is_only_another_graph_file(self):
         plan = {
@@ -178,6 +226,7 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(walk.distances("lobby"), {"c1": 0, "c2": 30})
         with self.assertRaises(ValueError):
             walk.route("garden", "lobby")
+
 
 if __name__ == "__main__":
     unittest.main()

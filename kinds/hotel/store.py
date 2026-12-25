@@ -72,7 +72,7 @@ class Store:
         sleep=time.sleep,
     ):
         self.path = path
-        # The graph file. Without one, rooms have no distance and go arrives at once.
+        # The graph file, where walking takes time. Without one, go arrives at once.
         self.plan = plan
         self.clock, self.sleep = clock, sleep
         # A seat held by an ID that has called nothing for this long is freed. 0 keeps seats forever.
@@ -95,6 +95,11 @@ class Store:
             self._load(path)
         if self._ensure():
             self._save()
+
+    @property
+    def timed(self) -> bool:
+        """Walking takes time here."""
+        return self.plan is not None
 
     def _load(self, path: Path) -> None:
         try:
@@ -758,7 +763,7 @@ class Store:
         with self._lock:
             graph = self._graph()
             reached = graph.distances(graph.node_of[room_id])
-            return reached if self.plan is not None else {key: 0 for key in reached}
+            return reached if self.timed else {key: 0 for key in reached}
 
     def walk_to(self, hotel_id: str, target_id: str) -> dict:
         """Set off for a room along the shortest walk. Without a graph file, or with nowhere to walk, arrive at once."""
@@ -781,7 +786,7 @@ class Store:
                 legs, started = walks.set_off(graph, graph.node_of[colony.id], graph.node_of[target_id], moment)
                 name = seat.name
             self._leave(hotel_id)
-            if self.plan is None or not legs:
+            if not self.timed or not legs:
                 kind, held, _issued = self._arrive(target.id, name, name, hotel_id)
                 self._save()
                 return {"arrived": True, "kind": kind, "held": held}
@@ -800,9 +805,9 @@ class Store:
         return walks.shown(walk, self.colonies[walk["to"]].name, moment)
 
     def _settle(self) -> bool:
-        """Everyone whose walk is over arrives: a seat if there is one, the line if not."""
+        """Everyone whose walk is over arrives: a seat if there is one, the line if not. Untimed, every walk is over."""
         moment = self.clock()
-        done = [key for key, walk in self.walks.items() if walks.is_over(walk, moment)]
+        done = [key for key, walk in self.walks.items() if not self.timed or walks.is_over(walk, moment)]
         for key in done:
             walk = self.walks.pop(key)
             target = walk["to"] if walk["to"] in self.colonies else self._lobby_colony().id

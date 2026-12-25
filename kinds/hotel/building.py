@@ -62,4 +62,9 @@ def lobby_name(hotel: str) -> str:
     return clip(f"{hotel} Lobby", 48)
 
 
+def timed_walk() -> bool:
+    """Walking takes the graph's seconds. Off: agents and the web page go at once. For a space people see drawn."""
+    return os.environ.get("HOTEL_TIMED_WALK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 HOTEL = Hotel()
