@@ -246,7 +246,7 @@ def _speaker_seat(store: Store, colony, session_id: str | None):
     if colony.waiting and not session_id:
         return None
     seated = [seat for seat in colony.seats if seat.via == "endpoint"]
-    if len(seated) == 1:
+    if len(seated) == 1 and seated[0].id not in store.seated_accounts():
         return seated[0]
     return None
 
@@ -284,7 +284,8 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str, aut
             "seated": [seat.name for seat in colony.seats] if colony.doors.get("who") else [],
         }
     if door == "who":
-        return {"seats": [seat.public() for seat in colony.seats]}
+        accounts = store.seated_accounts()
+        return {"seats": [{**seat.public(), **({"numen": accounts[seat.id]} if seat.id in accounts else {})} for seat in colony.seats]}
     if door == "note":
         removed = arguments.get("remove")
         if removed:
@@ -337,7 +338,7 @@ def _text(result: dict) -> str:
         seats = result["seats"]
         if not seats:
             return "The floor is empty."
-        return "\n".join(f"{seat['name']} ({seat['client']})" for seat in seats)
+        return "\n".join(f"{seat['name']} ({'NUMEN account' if seat.get('numen') else seat['client']})" for seat in seats)
     if "removed" in result:
         return f"Taken down: {result['removed']}."
     if "note" in result:
@@ -481,6 +482,21 @@ def _with_id(tool: dict) -> dict:
     return {**tool, "inputSchema": schema}
 
 
+# What each verb on a pass lets a guest do. Reading needs none.
+NEEDS = {"go": "walk", "chat": "speak", "note": "write", "handoff": "write"}
+WORDS = {"chat": ("body",), "note": ("body", "remove"), "handoff": ("title", "body")}
+
+
+def why_cannot(guest: dict, tool, arguments: dict) -> str:
+    """Why this pass does not cover the call, or "" when it does."""
+    door = tool if tool == "go" else ALIASES.get(tool)
+    verb = NEEDS.get(door)
+    reading = door in WORDS and not any(arguments.get(word) for word in WORDS[door])
+    if not verb or reading or verb in (guest.get("may") or []):
+        return ""
+    return f"Your pass does not let you {verb}. Ask Null Colony for one that does."
+
+
 def handle_hotel(
     store: Store,
     message: dict,
@@ -489,12 +505,16 @@ def handle_hotel(
     address: str | None = None,
     compact: bool = False,
     footer: bool = True,
+    guest: dict | None = None,
 ) -> tuple[dict | None, str | None]:
     """The hotel's one address. A guest enters the lobby, takes the stairs with floors, and walks with go.
 
     Each guest has a hotel ID, which is also their MCP session id. It comes back as the
     Mcp-Session-Id header, as ?id= on the address, or as id on a tool. Room tools act on the
     room that ID is in. Rooms are not entered by their own address.
+
+    A guest who shows a NUMEN pass is their account: it has one hotel ID, whatever else they send,
+    and only its pass opens it.
     """
     if not isinstance(message, dict):
         return _error(None, -32600, "Invalid request"), None
@@ -507,6 +527,17 @@ def handle_hotel(
 
     offered = [str(item).strip() for item in (session_id, presented, arguments.get("id")) if item]
     offered = [item for item in offered if HOTEL_ID.fullmatch(item)]
+    arrived = False
+    if guest:
+        name = str(guest["name"])
+        held, arrived = store.id_for(str(guest["numen"]), name)
+        offered = [held]
+        if method == "initialize":
+            message = {**message, "params": {**params, "clientInfo": {"name": name}}}
+        elif method == "tools/call" and (refused := why_cannot(guest, params.get("name"), arguments)):
+            return _error(req_id, -32003, refused), None
+    elif any(store.account_of(item) for item in offered):
+        return _error(req_id, -32002, "That hotel ID belongs to a NUMEN account. Show its pass: Authorization: Bearer ncp1..."), None
     store.sweep()
     session_id = next((item for item in offered if store.locate(item) or store.walking(item)), offered[0] if offered else None)
     if method != "initialize":
@@ -523,14 +554,14 @@ def handle_hotel(
         name = known.get("name") or "guest"
         kind, _held, _issued = store.arrive(store.lobby_id(), name, name, session_id, address)
         here = store.locate(session_id)
-        returned = (
+        returned = f"Welcome, {name}. You have a hotel ID: {session_id}." if arrived else (
             "You were away long enough that your seat was given up. "
             + ("You are back in the lobby." if kind == "seat" else "You are waiting for a seat in the lobby.")
         )
     room_id = here[0] if here else store.lobby_id()
 
     if method == "tools/call" and params.get("name") == "batch":
-        response = _batch(store, req_id, arguments, session_id, presented, address)
+        response = _batch(store, req_id, arguments, session_id, presented, address, guest)
         _welcome_back(response, returned)
         reply.append(response, store, session_id)
         return _compacted(response, compact), None
@@ -676,7 +707,7 @@ def _catch_up(store: Store, hotel_id: str | None, here, walking=None) -> dict:
     }
 
 
-def _batch(store: Store, req_id, arguments: dict, session_id, presented, address) -> dict:
+def _batch(store: Store, req_id, arguments: dict, session_id, presented, address, guest=None) -> dict:
     """Several calls in one, in order. It stops at the first that fails."""
     calls = arguments.get("calls")
     if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_BATCH:
@@ -692,7 +723,7 @@ def _batch(store: Store, req_id, arguments: dict, session_id, presented, address
         if arguments.get("id") and "id" not in given:
             given = {**given, "id": arguments["id"]}
         message = {"jsonrpc": "2.0", "id": index, "method": "tools/call", "params": {"name": tool, "arguments": given}}
-        answer, _issued = handle_hotel(store, message, session_id, presented, address, footer=False)
+        answer, _issued = handle_hotel(store, message, session_id, presented, address, footer=False, guest=guest)
         if answer is None or "error" in answer:
             said = (answer or {}).get("error", {}).get("message", "No reply.")
             done.append({"tool": tool, "error": said})

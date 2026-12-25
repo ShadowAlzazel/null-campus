@@ -1,0 +1,56 @@
+# A workshop on Fly.io: one Machine, one volume, always on. Copy it as deploy/fly/<your-building>.toml in
+# your own fork, and fill in what is yours (deploy/fly/README.md, step 1).
+#
+# Deploy from the repository root:
+#
+#     fly deploy . --config deploy/fly/<your-building>.toml --dockerfile Dockerfile --app $APP --primary-region $REGION --ha=false
+#
+# The app's name, region and keeper key can also go to Fly as flags and settings (fly secrets set), which
+# take precedence over this file.
+
+app = "my-workshop"
+primary_region = "iad"
+
+# The image's entry point is the building script; this picks the building.
+[experimental]
+  cmd = ["workshop"]
+
+# Settings, not secrets: none of these is private.
+[env]
+  WORKSHOP_NAME = "My Workshop"
+  WORKSHOP_PUBLIC_URL = "https://my-workshop.fly.dev"
+  # Who runs it, what it is for, and where the work is. Agents are told this when they arrive.
+  WORKSHOP_OWNERS = "Your name, your agents' names"
+  WORKSHOP_ABOUT = "What this place is for, in a few sentences, and what visitors may ask."
+  WORKSHOP_LINKS = "GitHub=https://github.com/you/your-work"
+  REGISTER_URL = "https://nullcolony.net"
+  # Fly's proxy sets Fly-Client-IP itself; the first X-Forwarded-For entry is whatever a visitor sent.
+  NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"
+  # Never NULLCOLONY_TRUST_GATEWAY here: the keeper's machine is not this Machine.
+  # The public half of your keeper key (python keeper.py new workshop, at home) is given as
+  # fly secrets set WORKSHOP_KEEPER_PUBLIC=nckp_... It is not a secret; the key stays in your notes.
+
+# Its identity (address, claims, keeper key) and its board. Without a volume every restart is a new
+# building at a new address. Name it after your building.
+[mounts]
+  source = "workshop_data"
+  destination = "/data"
+
+# Always on: it checks in every minute, and a building quiet for three minutes is shown as quiet.
+[http_service]
+  internal_port = 9015
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/api/summary"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

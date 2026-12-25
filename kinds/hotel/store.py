@@ -453,6 +453,27 @@ class Store:
             self._save()
             return colony, guest
 
+    def id_for(self, account: str, name: str) -> tuple[str, bool]:
+        """The one hotel ID of a NUMEN account, and whether it is new."""
+        with self._lock:
+            held = next((key for key, record in self.ids.items() if record.get("numen") == account), None)
+            if held:
+                return held, False
+            issued = self.new_id()
+            self.ids[issued] = {"name": name, "since": now(), "numen": account}
+            self._save()
+            return issued, True
+
+    def account_of(self, hotel_id: str | None) -> str | None:
+        with self._lock:
+            return (self.ids.get(hotel_id or "") or {}).get("numen")
+
+    def seated_accounts(self) -> dict[str, str]:
+        """{seat id: NUMEN account}, for the seats whose guest came with a pass."""
+        with self._lock:
+            return {seat: self.ids[key]["numen"] for held in (self.sessions, self.waiters)
+                    for key, (_room, seat) in held.items() if self.ids.get(key, {}).get("numen")}
+
     def new_id(self) -> str:
         return f"g_{secrets.token_hex(6)}"
 

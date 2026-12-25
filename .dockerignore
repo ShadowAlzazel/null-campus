@@ -1,0 +1,19 @@
+# Only the code goes into the image: never a building's kept files, keys or vaults.
+*
+!LICENSE.md
+!requirements.txt
+!colony.py
+!serve.py
+!engine
+!building
+!connectors
+!kinds
+!buildings
+!docker
+!window
+window/node_modules
+window/dist
+**/__pycache__
+**/*.pyc
+**/*.vault
+**/*.db

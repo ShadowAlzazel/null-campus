@@ -13,6 +13,7 @@ null-campus/
     profile.py       the profile trait: who runs it, and where their work is
     checkin.py       checks in with Null Colony's registry
     relay.py         believes a visitor's address only when the registry signed it
+    passes.py        checks a guest's NUMEN pass; Null Colony makes them
     keychain.py      the keeper's own signed key
     mcp.py           the shared MCP framing
     listen.py        the web server, and who counts as "on this machine"
@@ -37,12 +38,15 @@ null-campus/
       network.py       the MCP tools
       http.py gate.html    its one address, and the keeper's gate
       building.py
+    preflight.py     is everything ready, and every port free
   connectors/      other services, proven and read; they know no building
     github.py        is an event really GitHub's, and what does it say happened
   buildings/
     first-light/     its graph file
   window/          the keeper's window (Svelte), built into window/dist
   serve.py         starts a hotel, an exchange, a workshop or an office
+  colony.py        runs several together, and starts again one that stops
+  colony.example.toml    settings in one file, to copy
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
 
@@ -55,6 +59,8 @@ kinds ──▶ building
 ```
 
 `engine`, `building` and `connectors` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
+
+`colony.py` starts each building as its own `serve.py`, so one that falls over takes no other with it.
 
 ## The graph file
 
@@ -78,6 +84,21 @@ A guest who calls `go` leaves their seat and takes the shortest walk by seconds.
 
 A connector is one file in `connectors/`. It proves an event came from its service, then says in words what happened. What a building does about it stays in that building's kind, as in `kinds/office/github.py`.
 
+## A guest with a pass
+
+`building/passes.py` checks the signature, the place and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
+
+Only hotels read passes. A pass cannot be cancelled early: it runs out within the hour.
+
+## Containers
+
+```
+Dockerfile           one image for every kind
+docker/building.sh   its entry point: gives /data to an unprivileged user, then starts one building
+compose.yaml         one service, volume and network per kind, on this machine's loopback only
+deploy/              cloud hosts: what one must give a building, and a guide for Fly.io
+```
+
 ## What Null Colony and a building agree on
 
 These are formats, not shared code. Changing one means changing both repositories.
@@ -88,8 +109,9 @@ These are formats, not shared code. Changing one means changing both repositorie
 | Who is at this address: `GET /api/state` for a hotel, `GET /api/summary` for other kinds | `kinds/hotel/http.py` | `register/http.py` |
 | The signed visitor address | `building/relay.py` | `relay.py` |
 | The office's door: `GET /api/door`, and `POST /hooks/github` passed on | `kinds/office/http.py` | `register/http.py` |
+| A NUMEN pass, and `GET /api/numen/key` | `building/passes.py` | `numen/passes.py`, `numen/http.py` |
 | One-time pads, under the P = NP switch | `building/pnp.py` | `pnp.py` |
 
 ## Not here yet
 
-Running several buildings together, containers, and checking NUMEN passes. They come from null-colony in that order. Traces and a drawn map are new work, after that.
+Traces and a drawn map. The tools that make one-time pads and hold the registry stay in null-colony.

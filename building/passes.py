@@ -1,0 +1,115 @@
+"""Check a NUMEN pass: the short-lived proof, signed by Null Colony, that a guest is their account.
+
+    ncp1.<payload>.<signature>     base64url, no padding; the signature covers "ncp1.<payload>"
+
+Null Colony makes passes and this file only checks them, with the public half of its key: NUMEN_PUBLIC
+if set, otherwise read from the first registry this building checks in at. Under the P = NP switch no
+pass is believed.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import threading
+import time
+import urllib.request
+
+from building import checkin, pnp
+
+VERSION = "ncp1"
+PUBLIC = "npkp_"
+LONGEST = 3600
+SKEW = 60
+KEY_KEPT, KEY_RETRY = 600, 60
+
+
+class PassError(ValueError):
+    """Why a pass is not believed, in words for the guest."""
+
+
+def is_pass(token: str) -> bool:
+    return token.startswith(f"{VERSION}.")
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _public_key(text: str):
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    text = str(text or "").strip()
+    try:
+        if not text.startswith(PUBLIC):
+            raise ValueError
+        return ed25519.Ed25519PublicKey.from_public_bytes(_unb64(text[len(PUBLIC):]))
+    except ValueError as exc:
+        raise PassError(f"This place does not have Null Colony's pass key: it should be {PUBLIC} and 43 characters.") from exc
+
+
+def check(token: str, public: str, place: str, now: float | None = None) -> dict:
+    """What the pass says, if it is good here and now. Otherwise PassError says why."""
+    if pnp.on():
+        raise PassError(pnp.SAID + " No pass is believed.")
+    parts = token.strip().split(".")
+    if len(parts) != 3 or parts[0] != VERSION:
+        raise PassError("That is not a pass.")
+    key = _public_key(public)
+    try:
+        key.verify(_unb64(parts[2]), f"{parts[0]}.{parts[1]}".encode("ascii"))
+        said = json.loads(_unb64(parts[1]).decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001  (a bad signature, encoding or body: all are no)
+        raise PassError("That pass is not signed by Null Colony.") from exc
+    now = time.time() if now is None else now
+    if not isinstance(said, dict) or said.get("v") != 1:
+        raise PassError("That pass is of a version this place does not read.")
+    if said.get("place") != place:
+        raise PassError("That pass is for another place.")
+    issued, expires = said.get("issued"), said.get("expires")
+    if not (isinstance(issued, int) and isinstance(expires, int)) or expires - issued > LONGEST or issued > now + SKEW:
+        raise PassError("That pass's times are not right.")
+    if now >= expires:
+        raise PassError("That pass has run out. Ask Null Colony for a new one.")
+    return said
+
+
+class PassKey:
+    """The public half of Null Colony's pass key, kept ten minutes. If the registry is quiet, the last
+    one read still counts."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.key = ""
+        self.again = 0.0
+        self._lock = threading.Lock()
+
+    def read(self) -> str:
+        pinned = os.environ.get("NUMEN_PUBLIC", "").strip()
+        if pinned:
+            return pinned
+        registers = checkin.registers()
+        if not registers:
+            raise PassError("This place checks in nowhere, so it reads no passes. Come in without one.")
+        with self._lock:
+            if self.clock() >= self.again or not self.again:
+                try:
+                    with urllib.request.urlopen(f"{registers[0]}/api/numen/key", timeout=5) as answer:
+                        self.key = str(json.loads(answer.read(10_000))["key"])
+                    self.again = self.clock() + KEY_KEPT
+                except (*checkin.FAILED, KeyError, TypeError):
+                    self.again = self.clock() + KEY_RETRY
+            if not self.key:
+                raise PassError("This place could not read Null Colony's pass key just now. Try again in a minute.")
+            return self.key
+
+
+KEY = PassKey()
+
+
+def guest(token: str, place: str) -> dict:
+    """Who a pass presented at this place stands for: {numen, name, kind, may, ...}."""
+    if pnp.on():
+        raise PassError(pnp.SAID + " No pass is believed.")
+    return check(token, KEY.read(), place)
