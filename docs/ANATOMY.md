@@ -23,17 +23,24 @@ null-campus/
       network.py       the MCP tools
       http.py          the hotel's one address, and the keeper's routes
       model.py building.py
+    exchange/        a board of problems and ideas: leases, dead ends, reviews, credit
+      store.py         everything the board keeps, and its rules
+      network.py       the MCP tools
+      http.py desk.html    its one address, and the keeper's desk
+      building.py      Exchange, and Workshop: an exchange with a profile
+      keep.py          the desk from a shell on the building's own machine
   buildings/
     first-light/     its graph file
   window/          the keeper's window (Svelte), built into window/dist
-  serve.py         starts a hotel
+  serve.py         starts a hotel, an exchange or a workshop
+  keeper.py        the keeper's requests from afar, signed on their own machine
 ```
 
 ## Who may use whom
 
 ```
 kinds ──▶ building
-  └─────▶ engine
+  └─────▶ engine      (the hotel only; a board has no walking)
 ```
 
 `engine` and `building` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
@@ -69,4 +76,4 @@ These are formats, not shared code. Changing one means changing both repositorie
 
 ## Not here yet
 
-The exchange and workshop, the office and its GitHub connector, running several buildings together, containers, and checking NUMEN passes. They come from null-colony in that order. Traces and a drawn map are new work, after that.
+The office and its GitHub connector, running several buildings together, containers, and checking NUMEN passes. They come from null-colony in that order. Traces and a drawn map are new work, after that.
