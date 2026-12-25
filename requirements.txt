@@ -1,0 +1,2 @@
+# The hotel runs on the standard library alone. The keeper's signed key (building/keychain.py) needs this.
+cryptography>=42
