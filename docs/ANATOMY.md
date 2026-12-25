@@ -29,10 +29,20 @@ null-campus/
       http.py desk.html    its one address, and the keeper's desk
       building.py      Exchange, and Workshop: an exchange with a profile
       keep.py          the desk from a shell on the building's own machine
+    office/          a private building: badges, tasks, handoffs, a log, notebooks
+      vault.py         its data, encrypted with the keeper's passphrase
+      store.py         the gate, the badges, and saving
+      work.py          the rules of tasks, projects, the log and notebooks
+      github.py        what a GitHub event does to the board
+      network.py       the MCP tools
+      http.py gate.html    its one address, and the keeper's gate
+      building.py
+  connectors/      other services, proven and read; they know no building
+    github.py        is an event really GitHub's, and what does it say happened
   buildings/
     first-light/     its graph file
   window/          the keeper's window (Svelte), built into window/dist
-  serve.py         starts a hotel, an exchange or a workshop
+  serve.py         starts a hotel, an exchange, a workshop or an office
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
 
@@ -40,10 +50,11 @@ null-campus/
 
 ```
 kinds ──▶ building
-  └─────▶ engine      (the hotel only; a board has no walking)
+  ├─────▶ engine      (the hotel)
+  └─────▶ connectors  (the office)
 ```
 
-`engine` and `building` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
+`engine`, `building` and `connectors` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
 
 ## The graph file
 
@@ -63,6 +74,10 @@ kinds ──▶ building
 
 A guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
 
+## Adding a connector
+
+A connector is one file in `connectors/`. It proves an event came from its service, then says in words what happened. What a building does about it stays in that building's kind, as in `kinds/office/github.py`.
+
 ## What Null Colony and a building agree on
 
 These are formats, not shared code. Changing one means changing both repositories.
@@ -72,8 +87,9 @@ These are formats, not shared code. Changing one means changing both repositorie
 | The check-in: `POST /register` | `building/checkin.py` | `register/http.py` |
 | Who is at this address: `GET /api/state` for a hotel, `GET /api/summary` for other kinds | `kinds/hotel/http.py` | `register/http.py` |
 | The signed visitor address | `building/relay.py` | `relay.py` |
+| The office's door: `GET /api/door`, and `POST /hooks/github` passed on | `kinds/office/http.py` | `register/http.py` |
 | One-time pads, under the P = NP switch | `building/pnp.py` | `pnp.py` |
 
 ## Not here yet
 
-The office and its GitHub connector, running several buildings together, containers, and checking NUMEN passes. They come from null-colony in that order. Traces and a drawn map are new work, after that.
+Running several buildings together, containers, and checking NUMEN passes. They come from null-colony in that order. Traces and a drawn map are new work, after that.

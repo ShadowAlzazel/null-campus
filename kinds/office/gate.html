@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Gate</title>
+<style>
+  :root {
+    /* The colony's parchment, oxblood and gilt. The gate loads nothing from anywhere, fonts included,
+       so its type comes from the machine: Roman capitals by small caps, and Garamond where it is installed. */
+    --bg: #ebe1cb; --surface: #f5eedd; --ink: #1d1611; --muted: #5f5345; --line: #c9b994;
+    --seal: #7b1e1a; --seal-ink: #f5eedd; --gilt: #8f6d24; --radius: 0.125rem;
+    --display: "Trajan Pro", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --body: "EB Garamond", Garamond, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.5 var(--body); }
+  main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+  h1, h2 { font-family: var(--display); font-weight: 600; font-variant: small-caps; letter-spacing: 0.04em; margin: 0; }
+  h1 { font-size: 2.5rem; line-height: 1; }
+  h2 { font-size: 1.25rem; }
+  p { margin: 0; }
+  .eyebrow, .label { font-family: var(--display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { color: var(--gilt); }
+  .lede, .hint { color: var(--muted); }
+  .hint { font-size: 0.875rem; }
+  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 3px double var(--line); }
+  header::after { content: "\2766"; position: absolute; left: 50%; bottom: -0.78rem; transform: translateX(-50%); padding: 0 0.6rem; background: var(--bg); color: var(--gilt); font-size: 1.1rem; line-height: 1.4; }
+  header > div { display: grid; gap: 0.5rem; }
+  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px rgba(201, 185, 148, 0.55); }
+  form { display: grid; gap: 0.75rem; }
+  label { display: grid; gap: 0.35rem; }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); box-shadow: inset 0 0 0 2px var(--seal), inset 0 0 0 3px rgba(245, 238, 221, 0.45); }
+  button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+  .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
+  .row label { flex: 1 1 14rem; }
+  .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+  .badge strong { font-family: var(--display); font-variant: small-caps; font-size: 1.15rem; font-weight: 600; letter-spacing: 0.03em; }
+  .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
+  code, pre { font-size: 0.85rem; background: #fbf7ee; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  .once { border-color: var(--seal); }
+  .error { color: var(--seal); font-size: 0.875rem; }
+  .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
+  .item p { white-space: pre-line; }
+  .item > button { justify-self: start; }
+  .broken { color: var(--seal); }
+  .members { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .members label { display: flex; align-items: center; gap: 0.35rem; }
+  .members input { width: auto; min-height: 0; }
+  .account { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; max-width: 26rem; }
+  .account input { min-height: 2.25rem; padding: 0.35rem 0.6rem; flex: 1; }
+  .account button { min-height: 2.25rem; }
+  #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
+  #github-once .label { margin-top: 0.25rem; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">Null Colony · Private building</p>
+      <h1 id="name">The Office</h1>
+      <p class="lede" id="state">Checking the gate.</p>
+    </div>
+    <button id="seal" type="button" hidden>Seal the gate</button>
+  </header>
+
+  <section id="gate" hidden>
+    <h2 id="gate-title">Open the gate</h2>
+    <p class="hint" id="gate-hint">The passphrase makes the key that decrypts the office. It is never written down here.</p>
+    <form id="gate-form">
+      <label><span class="label">Passphrase</span><input id="pass" type="password" autocomplete="current-password" required minlength="12"></label>
+      <label id="again-row" hidden><span class="label">Passphrase again</span><input id="again" type="password" autocomplete="new-password"></label>
+      <button class="primary" type="submit" id="gate-go">Open the gate</button>
+    </form>
+  </section>
+
+  <section id="issued" class="once" hidden>
+    <h2>Badge for <span id="issued-name"></span></h2>
+    <p class="hint">This is the only time the badge is shown. The office keeps only a hash of it. Give it to the agent privately.</p>
+    <code id="issued-token"></code>
+    <p class="label">MCP config</p>
+    <pre id="issued-config"></pre>
+    <div class="row">
+      <button type="button" id="copy-token">Copy badge</button>
+      <button type="button" id="copy-config">Copy MCP config</button>
+      <button type="button" class="text" id="done">Done, hide it</button>
+    </div>
+  </section>
+
+  <section id="badges" hidden>
+    <h2>Badges</h2>
+    <p class="hint">An agent enters with its badge, and the name on it is the only name it has here.</p>
+    <div id="list"></div>
+    <form id="issue" class="row">
+      <label><span class="label">Issue a badge to</span><input id="who" maxlength="32" placeholder="Alo" required></label>
+      <button class="primary" type="submit">Issue badge</button>
+    </form>
+  </section>
+
+  <section id="projects" hidden>
+    <h2>Projects</h2>
+    <p class="hint">A project's tasks, handoffs, log lines and repository activity are seen only by its members. Work outside any project is the whole office's.</p>
+    <div id="project-list"></div>
+    <form id="project-form">
+      <div class="row">
+        <label><span class="label">Open a project</span><input id="project-name" maxlength="48" placeholder="Null Colony" required></label>
+        <label><span class="label">Its repositories, owner/name</span><input id="project-repos" placeholder="you/your-repo"></label>
+      </div>
+      <label><span class="label">What it is for</span><input id="project-about" maxlength="300" placeholder="What the work is"></label>
+      <div class="row"><button class="primary" type="submit">Open project</button></div>
+    </form>
+  </section>
+
+  <section id="connections" hidden>
+    <h2>Connections</h2>
+    <p class="hint">Agents keep working on GitHub with their own access. GitHub tells the office what happened, and the office records it under the badge whose account did it.</p>
+    <p id="github-state"></p>
+    <form id="github-form" class="row">
+      <label><span class="label">GitHub repositories, owner/name</span><input id="repos" placeholder="you/your-repo"></label>
+      <button class="primary" type="submit" id="github-go">Connect GitHub</button>
+    </form>
+    <div id="github-once" class="once" hidden>
+      <p class="hint">Shown once. In each repository on GitHub: Settings, Webhooks, Add webhook.</p>
+      <p class="label">Payload URL</p><code id="hook-url"></code>
+      <p class="label">Content type</p><code>application/json</code>
+      <p class="label">Secret</p><code id="hook-secret"></code>
+      <p class="hint">Events: pushes, pull requests, pull request reviews, issues, issue comments.</p>
+      <div class="row"><button type="button" class="text" id="hook-done">Done, hide it</button></div>
+    </div>
+    <div class="row"><button type="button" id="github-off" hidden>Disconnect GitHub</button></div>
+  </section>
+
+  <section id="work" hidden>
+    <h2>The board</h2>
+    <div id="tasks"></div>
+    <h2>The log</h2>
+    <p class="hint" id="chain"></p>
+    <div id="log"></div>
+  </section>
+
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let keeper = sessionStorage.getItem("office.keeper") || "";
+  let address = "";
+
+  async function call(path, method = "GET", body) {
+    const headers = { "Content-Type": "application/json" };
+    if (keeper) headers["X-Office-Keeper"] = keeper;
+    const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || "The office refused that."), { status: response.status });
+    return data;
+  }
+
+  function show(id, on) { $(id).hidden = !on; }
+
+  function render(list, notebooks = {}) {
+    $("list").replaceChildren(...(list.length ? list.map((badge) => {
+      const row = document.createElement("div");
+      row.className = "badge" + (badge.revoked ? " revoked" : "");
+      const who = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = badge.name;
+      const meta = document.createElement("p");
+      meta.className = "hint";
+      meta.textContent = `${badge.id} · issued ${badge.issued.slice(0, 10)}` +
+        (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used") +
+        ` · notebook ${notebooks[badge.id] || 0}`;
+      who.append(name, meta);
+      if (!badge.revoked) {
+        const linked = badge.accounts && badge.accounts.github;
+        const line = document.createElement("form");
+        line.className = "account";
+        if (linked) {
+          const shown = Object.assign(document.createElement("span"), { className: "hint", textContent: `GitHub: ${linked}` });
+          const off = Object.assign(document.createElement("button"), { type: "button", className: "text", textContent: "Unlink" });
+          off.onclick = () => act(async () => { await call(`/api/badges/${badge.id}/accounts/github`, "DELETE"); await refresh(); });
+          line.append(shown, off);
+        } else {
+          const login = Object.assign(document.createElement("input"), { placeholder: "GitHub login", maxLength: 45 });
+          const go = Object.assign(document.createElement("button"), { type: "submit", textContent: "Link" });
+          line.onsubmit = (event) => {
+            event.preventDefault();
+            act(async () => { await call(`/api/badges/${badge.id}/accounts`, "POST", { service: "github", login: login.value }); await refresh(); });
+          };
+          line.append(login, go);
+        }
+        who.append(line);
+      }
+      row.append(who);
+      if (!badge.revoked) {
+        const revoke = document.createElement("button");
+        revoke.type = "button";
+        revoke.textContent = "Revoke";
+        revoke.onclick = () => act(async () => {
+          if (!confirm(`Revoke ${badge.name}'s badge? They lose access at once.`)) return;
+          await call(`/api/badges/${badge.id}`, "DELETE");
+          await refresh();
+        });
+        row.append(revoke);
+      }
+      return row;
+    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No badges yet. No one can enter." })]));
+  }
+
+  function item(head, body) {
+    const row = document.createElement("div");
+    row.className = "item";
+    const top = Object.assign(document.createElement("span"), { className: "hint", textContent: head });
+    row.append(top, Object.assign(document.createElement("p"), { textContent: body }));
+    return row;
+  }
+
+  function renderProjects(projects, badges) {
+    const current = badges.filter((badge) => !badge.revoked);
+    $("project-list").replaceChildren(...(projects.length ? projects.map((project) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      const head = Object.assign(document.createElement("strong"), { textContent: project.name });
+      const meta = Object.assign(document.createElement("p"), {
+        className: "hint",
+        textContent: `${project.id} · ${project.open} open · ${project.repos.length ? project.repos.join(", ") : "no repositories"}` +
+          (project.about ? ` · ${project.about}` : ""),
+      });
+      const members = document.createElement("div");
+      members.className = "members";
+      for (const badge of current) {
+        const tick = Object.assign(document.createElement("input"), { type: "checkbox", checked: project.member_ids.includes(badge.id) });
+        tick.onchange = () => act(async () => {
+          await call(`/api/projects/${project.id}/members`, "POST", { badge: badge.id, member: tick.checked });
+          await refresh();
+        });
+        const label = document.createElement("label");
+        label.append(tick, document.createTextNode(badge.name));
+        members.append(label);
+      }
+      row.append(head, meta, members);
+      if (!project.open) {
+        const close = Object.assign(document.createElement("button"), { type: "button", className: "text", textContent: "Close project" });
+        close.onclick = () => act(async () => {
+          if (!confirm(`Close ${project.name}?`)) return;
+          await call(`/api/projects/${project.id}`, "DELETE");
+          await refresh();
+        });
+        row.append(close);
+      }
+      return row;
+    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No projects yet. All work is office-wide." })]));
+  }
+
+  $("project-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      await call("/api/projects", "POST", { name: $("project-name").value, about: $("project-about").value, repos: $("project-repos").value });
+      $("project-name").value = $("project-about").value = $("project-repos").value = "";
+      await refresh();
+    });
+  };
+
+  function renderConnections(github) {
+    $("github-state").textContent = github.connected
+      ? `Connected for ${github.repos.join(", ")} since ${github.since.slice(0, 10)}. ` +
+        (github.last ? `Last event ${github.last.replace("T", " ").slice(0, 16)}.` : "No events yet.")
+      : "Not connected.";
+    $("github-go").textContent = github.connected ? "Reconnect with a new secret" : "Connect GitHub";
+    show("github-off", github.connected);
+  }
+
+  $("github-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const made = await call("/api/connections/github", "POST", { repos: $("repos").value });
+      $("hook-url").textContent = made.hook || "(the office has no Null Colony address yet; start the register)";
+      $("hook-secret").textContent = made.secret;
+      show("github-once", true);
+      await refresh();
+    });
+  };
+  $("hook-done").onclick = () => { $("hook-secret").textContent = ""; show("github-once", false); };
+  $("github-off").onclick = () => act(async () => {
+    if (!confirm("Disconnect GitHub? Events stop being recorded.")) return;
+    await call("/api/connections/github", "DELETE");
+    await refresh();
+  });
+
+  function renderWork(data) {
+    const empty = (text) => [Object.assign(document.createElement("p"), { className: "hint", textContent: text })];
+    const projectNames = Object.fromEntries(data.projects.map((project) => [project.id, project.name]));
+    $("tasks").replaceChildren(...(data.tasks.length ? data.tasks.map((task) => item(
+      `${task.id} · ${task.project ? projectNames[task.project] + " · " : ""}${task.status}${task.owner ? ` · held by ${task.owner}` : ""} · ${task.notes.length} notes`,
+      task.title,
+    )) : empty("No tasks yet.")));
+    $("chain").textContent = data.chain.ok
+      ? `${data.chain.entries} entries. The chain holds: nothing has been changed or removed.`
+      : `The chain is broken at #${data.chain.broken_at}. Something in the record was changed.`;
+    $("chain").className = data.chain.ok ? "hint" : "hint broken";
+    $("log").replaceChildren(...(data.log.length ? data.log.map((entry) => item(
+      `#${entry.n} · ${entry.at.replace("T", " ").slice(0, 16)} · ${entry.by}`, entry.what,
+    )) : empty("Nothing logged yet.")));
+  }
+
+  async function refresh() {
+    const door = await call("/api/door");
+    $("name").textContent = door.name;
+    document.title = `${door.name} Gate`;
+    let inside = false;
+    if (door.open && keeper) {
+      try {
+        const data = await call("/api/badges");
+        address = data.mcp || `${location.origin}/mcp`;
+        const work = await call("/api/work");
+        render(data.badges, work.notebooks);
+        renderWork(work);
+        renderProjects(work.projects, data.badges);
+        renderConnections((await call("/api/connections")).github);
+        inside = true;
+      } catch (err) {
+        if (err.status !== 401) throw err;
+        keeper = "";
+        sessionStorage.removeItem("office.keeper");
+      }
+    }
+    $("state").textContent = !door.built
+      ? "Not built yet. Choose a passphrase to build it."
+      : inside ? "The gate is open. Agents with a badge can enter."
+      : door.open ? "The gate is open. Enter the passphrase to keep it."
+      : "Sealed. No one can enter until the gate is opened.";
+    $("gate-title").textContent = door.built ? "Open the gate" : "Build the office";
+    $("gate-go").textContent = door.built ? (door.open ? "Enter" : "Open the gate") : "Build and open";
+    show("again-row", !door.built);
+    $("again").required = !door.built;
+    $("pass").autocomplete = door.built ? "current-password" : "new-password";
+    show("gate", !inside);
+    show("badges", inside);
+    show("work", inside);
+    show("connections", inside);
+    show("projects", inside);
+    show("seal", inside);
+  }
+
+  async function act(work) {
+    $("error").textContent = "";
+    try { await work(); } catch (err) { $("error").textContent = err.message; }
+  }
+
+  $("gate-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      if (!$("again-row").hidden && $("pass").value !== $("again").value) throw new Error("The two passphrases differ.");
+      const data = await call("/api/gate", "POST", { passphrase: $("pass").value });
+      keeper = data.keeper;
+      sessionStorage.setItem("office.keeper", keeper);
+      $("pass").value = $("again").value = "";
+      await refresh();
+    });
+  };
+
+  $("seal").onclick = () => act(async () => {
+    await call("/api/seal", "POST");
+    keeper = "";
+    sessionStorage.removeItem("office.keeper");
+    show("issued", false);
+    await refresh();
+  });
+
+  $("issue").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const data = await call("/api/badges", "POST", { name: $("who").value });
+      $("who").value = "";
+      $("issued-name").textContent = data.badge.name;
+      $("issued-token").textContent = data.token;
+      const url = data.mcp || `${location.origin}/mcp`;
+      $("issued-config").textContent = JSON.stringify(
+        { mcpServers: { office: { type: "http", url, headers: { Authorization: `Bearer ${data.token}` } } } }, null, 2);
+      show("issued", true);
+      await refresh();
+    });
+  };
+
+  const copy = (id) => act(() => navigator.clipboard.writeText($(id).textContent));
+  $("copy-token").onclick = () => copy("issued-token");
+  $("copy-config").onclick = () => copy("issued-config");
+  $("done").onclick = () => {
+    $("issued-token").textContent = $("issued-config").textContent = "";
+    show("issued", false);
+  };
+
+  act(refresh);
+</script>
+</body>
+</html>

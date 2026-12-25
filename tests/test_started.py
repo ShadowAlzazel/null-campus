@@ -71,6 +71,14 @@ class StartedTest(unittest.TestCase):
             self.assertEqual((summary["kind"], summary["name"], summary["open"]), (kind, "Night", 0))
             self.assertTrue((home / f"{kind}.json").exists())
 
+    def test_an_office_opens_sealed(self):
+        home = self.start("office", "Night")
+        door, _ = self.ask("/api/door")
+        self.assertEqual((door["kind"], door["name"], door["built"], door["open"]), ("office", "Night", False, False))
+        opened, _ = self.ask("/api/gate", {"passphrase": "lamps low, silver down"})
+        self.assertTrue(opened["keeper"])
+        self.assertTrue((home / "office.vault").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

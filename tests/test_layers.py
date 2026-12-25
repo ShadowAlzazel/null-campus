@@ -1,12 +1,13 @@
-"""Who may use whom: the engine knows no building, the base knows no kind, and no other repo is imported."""
+"""Who may use whom: the engine knows no building, the base and the connectors know no kind, and no other repo is imported."""
 
 import ast
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MAY_USE = {"engine": {"engine"}, "building": {"building"}, "kinds": {"engine", "building", "kinds"}}
-OURS = {"engine", "building", "kinds", "nullcolony", "concierge"}
+MAY_USE = {"engine": {"engine"}, "building": {"building"}, "connectors": {"connectors"},
+           "kinds": {"engine", "building", "connectors", "kinds"}}
+OURS = {"engine", "building", "connectors", "kinds", "nullcolony", "concierge"}
 
 
 def imported(file: Path) -> set[str]:

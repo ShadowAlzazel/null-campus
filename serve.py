@@ -1,4 +1,4 @@
-"""Start a building: a hotel (First Light, or one of your own), an exchange or a workshop.
+"""Start a building: a hotel (First Light, or one of your own), an exchange, a workshop or an office.
 
 From the repo root:
 
@@ -6,6 +6,7 @@ From the repo root:
     python serve.py --name Moonrise --port 9013      another hotel, as many as you like
     python serve.py exchange                         an exchange, on port 9014
     python serve.py workshop                         a workshop, on port 9015
+    python serve.py office                           an office, on port 9012, sealed until you open its gate
 
 A building started with --name keeps its own files in <kind>s/<name>/ inside the data folder: its own
 identity, keeper key and contents. It checks in with the registry like any other and gets its own
@@ -18,7 +19,7 @@ import re
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description="Start a building.")
-parser.add_argument("kind", nargs="?", default="hotel", choices=["hotel", "exchange", "workshop"], help="what to start (default hotel)")
+parser.add_argument("kind", nargs="?", default="hotel", choices=["hotel", "exchange", "workshop", "office"], help="what to start (default hotel)")
 parser.add_argument("--name", help="a new building's name; it gets its own folder")
 parser.add_argument("--port", type=int, help="the port to listen on (default: the kind's own)")
 args = parser.parse_args()
@@ -53,6 +54,10 @@ def main() -> None:
         from kinds.hotel.http import serve
 
         serve()
+    elif args.kind == "office":
+        from kinds.office.building import OFFICE
+
+        OFFICE.run()
     else:
         from kinds.exchange.building import EXCHANGE, Workshop
 
