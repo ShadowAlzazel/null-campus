@@ -19,9 +19,9 @@ import os
 import secrets
 import threading
 
-from building import data, pnp
+from building import backup, data, pnp
 from building.checkin import CheckIn
-from building.listen import open_to_all
+from building.listen import keep_log, open_to_all
 from building.listen import serve as listen
 
 NAME_LIMIT = 48
@@ -126,8 +126,9 @@ class Building:
 
     def summary(self) -> dict:
         record = self.identity()
+        backed_up = backup.last_good()
         return {"kind": self.kind, "follows": self.follows(), "name": record["name"], "id": record["id"],
-                **self.status(), **self.described()}
+                **self.status(), **self.described(), **({"backed_up": backed_up} if backed_up else {})}
 
     def told(self) -> str:
         """What traits add to the instructions an arriving agent reads."""
@@ -181,5 +182,6 @@ class Building:
     def run(self, port: int | None = None) -> None:
         chosen = self.port() if port is None else int(port)
         handler = self.opened(chosen)
+        keep_log(data.path(f"{self.kind}.log"))
         self.check_in(chosen)
         listen(chosen, handler, self.label, local=self.always_local or not open_to_all())

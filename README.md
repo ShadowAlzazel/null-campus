@@ -53,6 +53,8 @@ python colony.py --check                  # only check that everything is ready
 
 Each line is marked with its building's name, and one that stops is started again. To keep your settings in a file, copy `colony.example.toml` to `colony.toml`.
 
+`colony.py` also makes one encrypted backup a day, once you say where to: see [docs/BACKUPS.md](docs/BACKUPS.md).
+
 For containers, see [docs/CONTAINERS.md](docs/CONTAINERS.md). For a cloud host, see [deploy/](deploy/).
 
 ## Guests with a NUMEN pass

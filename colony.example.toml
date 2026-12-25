@@ -6,6 +6,10 @@
 only = ["hotel", "exchange"]              # what `python colony.py` starts
 # data = "C:/colony-data"                 # where kept files live (default: kept/, beside the code)
 
+[backup]
+# folder = "C:/Users/me/OneDrive/colony-backups"   # one encrypted copy a day goes here; pick a folder that leaves this machine
+# keep = 30                               # how many to keep
+
 [register]
 url = "https://nullcolony.net"            # where the buildings check in; "none" for nowhere
 

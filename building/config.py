@@ -18,6 +18,8 @@ KEYS = {
     ("colony", "data"): "NULLCOLONY_DATA",
     ("colony", "listen"): "NULLCOLONY_LISTEN",
     ("colony", "assume_p_eq_np"): "NULLCOLONY_ASSUME_P_EQ_NP",
+    ("backup", "folder"): "NULLCOLONY_BACKUP_FOLDER",
+    ("backup", "keep"): "NULLCOLONY_BACKUP_KEEP",
     ("register", "url"): "REGISTER_URL",
     ("register", "public"): "REGISTER_PUBLIC",
     ("register", "port"): "REGISTER_PORT",
@@ -120,9 +122,10 @@ def settings(path: Path | None = None) -> dict[str, str]:
         elif isinstance(value, list):
             value = ",".join(str(item) for item in value)
         chosen[variable] = str(value)
-    # A relative data folder is relative to the file, not to wherever the colony was started from.
-    if "NULLCOLONY_DATA" in chosen and not Path(chosen["NULLCOLONY_DATA"]).expanduser().is_absolute():
-        chosen["NULLCOLONY_DATA"] = str(((path or where()).resolve().parent / chosen["NULLCOLONY_DATA"]).resolve())
+    # A relative folder is relative to the file, not to wherever the colony was started from.
+    for variable in ("NULLCOLONY_DATA", "NULLCOLONY_BACKUP_FOLDER"):
+        if variable in chosen and not Path(chosen[variable]).expanduser().is_absolute():
+            chosen[variable] = str(((path or where()).resolve().parent / chosen[variable]).resolve())
     return chosen
 
 

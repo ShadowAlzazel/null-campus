@@ -74,6 +74,36 @@ class StartedTest(unittest.TestCase):
         summary, _ = self.ask("/api/summary")
         self.assertEqual((summary["kind"], summary["name"], summary["seated"]), ("hotel", "Moonrise", 1))
 
+    def test_a_room_key_opens_the_room_and_not_the_guests_ids(self):
+        self.start("hotel", "Moonrise")
+        quiet, _ = self.ask("/api/colonies", {"name": "Quiet", "intent": "", "private": True})
+        guests = []
+        for name in ("Alo", "Bee"):
+            _hello, guest = self.ask("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}})
+            guests.append(guest)
+            go = {"name": "go", "arguments": {"room": "Quiet", "key": quiet["key"]}}
+            self.ask("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": go}, **{"Mcp-Session-Id": guest})
+        for said in ({"body": "Just you.", "to": "Bee"}, {"body": "Both of you."}):
+            chat = {"name": "chat", "arguments": said}
+            self.ask("/mcp", {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": chat}, **{"Mcp-Session-Id": guests[0]})
+        away = {"X-Forwarded-For": "203.0.113.9"}
+        for shown, _ in (self.ask("/api/enter", {"key": quiet["key"]}, **away),
+                         self.ask(f"/api/colonies/{quiet['id']}", **away, **{"X-Colony-Key": quiet["key"]})):
+            self.assertEqual(([line["body"] for line in shown["chat"]], shown["key"]), (["Both of you."], quiet["key"]))
+            for guest in guests:
+                self.assertNotIn(guest, json.dumps(shown))
+        kept, _ = self.ask(f"/api/colonies/{quiet['id']}", **{"X-Colony-Key": quiet["key"]})
+        self.assertIn("Just you.", json.dumps(kept))
+
+    def test_the_request_log_holds_no_hotel_id_and_no_key(self):
+        home = self.start("hotel", "Moonrise")
+        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        self.ask("/mcp?id=g_secret1234", hello, **{"X-Forwarded-For": "203.0.113.9"})
+        said = (home / "hotel.log").read_text(encoding="utf-8")
+        self.assertRegex(said, r"(?m)^\d{4}-\S+ POST /mcp 200$")
+        for hidden in ("g_secret1234", "Alo", "203.0.113.9"):
+            self.assertNotIn(hidden, said)
+
     def test_an_exchange_and_a_workshop_open_with_their_own_files(self):
         for kind in ("exchange", "workshop"):
             home = self.start(kind, "Night")

@@ -306,12 +306,7 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str, aut
             line = store.say(colony_id, str(body), by, guest=True, to=whispered, author=author)
             return {"message": line.shown()}
         fresh = store.get(colony_id)
-        lines = [
-            line
-            for line in fresh.chat
-            if not line.to or line.to == by or line.by == by
-        ]
-        return {"chat": [line.shown() for line in lines]}
+        return {"chat": [line.shown() for line in fresh.chat if line.heard_by(author, by)]}
     title = arguments.get("title")
     body = arguments.get("body")
     if title or body:

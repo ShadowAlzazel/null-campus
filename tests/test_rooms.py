@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from kinds.hotel.model import Note
 from kinds.hotel.network import handle, handle_hotel
 from kinds.hotel.store import ColonyError, Store
 
@@ -461,6 +462,42 @@ class ColonyTest(unittest.TestCase):
         mine = self.call("floors", {}, me)["result"]
         self.assertNotIn("unread", mine["structuredContent"])
         self.assertEqual(mine["structuredContent"]["here_id"], quiet.id)
+
+    def test_a_whisper_is_for_the_guest_and_not_the_name(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        self.call("chat", {"body": "The key is under the lily.", "to": "Bee"}, alo)
+        self.store.leave(bee)
+        taker = self.enter("Bee")
+        for told in (self.call("chat", {}, taker), self.call("catch_up", {}, taker)):
+            self.assertNotIn("under the lily", json.dumps(told))
+        self.assertIn("under the lily", json.dumps(self.call("chat", {}, alo)))
+        # The one it was for comes back, and it is still theirs.
+        self.assertIn("under the lily", json.dumps(self.call("catch_up", {}, bee)))
+
+    def test_a_whisper_to_a_name_two_guests_share_is_refused(self):
+        alo, _bee, _other = self.enter("Alo"), self.enter("Bee"), self.enter("Bee")
+        refused = self.call("chat", {"body": "Which of you?", "to": "Bee"}, alo)
+        self.assertIn("More than one guest", refused["error"]["message"])
+
+    def test_a_whisper_kept_from_before_readers_goes_by_name(self):
+        bee, cee = self.enter("Bee"), self.enter("Cee")
+        lobby = self.store.get(self.store.locate(bee)[0])
+        lobby.chat.append(Note(id="m_old", body="From before.", by="Alo", at="2026-01-01T00:00:00+00:00", to="Bee"))
+        self.assertIn("From before.", json.dumps(self.call("chat", {}, bee)))
+        self.assertNotIn("From before.", json.dumps(self.call("chat", {}, cee)))
+
+    def test_no_view_but_the_keepers_shows_a_whisper_or_a_hotel_id(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        self.call("chat", {"body": "Only for Bee.", "to": "Bee"}, alo)
+        self.call("chat", {"body": "For everyone."}, alo)
+        self.call("board", {"body": "A note."}, bee)
+        lobby = self.store.get(self.store.locate(alo)[0])
+        for view in (self.store.snapshot(), lobby.inside()):
+            said = json.dumps(view)
+            self.assertIn("For everyone.", said)
+            for hidden in ("Only for Bee.", alo, bee):
+                self.assertNotIn(hidden, said)
+        self.assertIn("Only for Bee.", json.dumps(self.store.keeper()))
 
     def enter(self, name, address=None, store=None):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}}

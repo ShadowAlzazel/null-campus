@@ -104,8 +104,9 @@ class Store:
     def _load(self, path: Path) -> None:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return
+        except (OSError, ValueError) as exc:
+            # Never open an empty hotel over one that exists: the next save would write over it.
+            raise RuntimeError(f"{path} cannot be read. It holds every room, note and hotel ID. Restore it from a backup.") from exc
         for item in raw.get("floors", []):
             floor = Floor(id=item["id"], name=item["name"], level=int(item.get("level") or 1))
             self.floors[floor.id] = floor
@@ -659,17 +660,17 @@ class Store:
                 return []
             seen = record.setdefault("seen", {})
             ids = [line.id for line in colony.chat]
-            fresh = self._fresh(record, colony, name)
+            fresh = self._fresh(hotel_id, colony, name)
             if seen.get(room_id) != ids[-1]:
                 seen[room_id] = ids[-1]
                 self._save()
             return [line.shown() for line in fresh[-limit:]]
 
-    def _fresh(self, record: dict, colony: Colony, name: str) -> list[Note]:
-        seen = record.get("seen", {}).get(colony.id)
+    def _fresh(self, hotel_id: str, colony: Colony, name: str) -> list[Note]:
+        seen = self.ids[hotel_id].get("seen", {}).get(colony.id)
         ids = [line.id for line in colony.chat]
         start = ids.index(seen) + 1 if seen in ids else 0
-        return [line for line in colony.chat[start:] if line.by != name and (not line.to or line.to == name)]
+        return [line for line in colony.chat[start:] if (line.author or line.by) not in (hotel_id, name) and line.heard_by(hotel_id, name)]
 
     def has_unread(self, hotel_id: str, room_id: str, name: str) -> bool:
         """Is there chat this guest has not seen? Marks nothing."""
@@ -678,7 +679,7 @@ class Store:
             colony = self.colonies.get(room_id)
             if record is None or colony is None or not colony.doors.get("chat"):
                 return False
-            return bool(self._fresh(record, colony, name))
+            return bool(self._fresh(hotel_id, colony, name))
 
     def since(self, hotel_id: str, room_id: str, name: str) -> dict:
         """The notes and the handoff this guest has not seen in this room, then marked seen.
@@ -898,14 +899,22 @@ class Store:
             colony = self.get(colony_id)
             if guest and not colony.doors.get("chat"):
                 raise ColonyError("The chat is shut.")
-            if whispered and whispered not in {seat.name for seat in colony.seats}:
-                raise ColonyError("No one seated by that name.")
-            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None, author=author)
+            reader = self._reader(colony, whispered) if whispered else None
+            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None, author=author, reader=reader)
             colony.chat.append(line)
             if len(colony.chat) > MAX_CHAT:
                 colony.chat = colony.chat[-MAX_CHAT:]
             self._save()
             return line
+
+    def _reader(self, colony: Colony, name: str) -> str | None:
+        """The hotel ID seated under this name. None for a seat placed from the window, which has none."""
+        seats = [seat for seat in colony.seats if seat.name == name]
+        if not seats:
+            raise ColonyError("No one seated by that name.")
+        if len(seats) > 1:
+            raise ColonyError(f"More than one guest here is called {name}, so a whisper could reach the wrong one.")
+        return next((key for key, held in self.sessions.items() if held == (colony.id, seats[0].id)), None)
 
     def set_handoff(
         self, colony_id: str, title: str, body: str, by: str, *, guest: bool
