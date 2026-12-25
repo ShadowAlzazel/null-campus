@@ -47,6 +47,7 @@ class Note:
     at: str
     to: str | None = None
     author: str | None = None  # the hotel ID that wrote it. The keeper sees it; guests do not.
+    reader: str | None = None  # the hotel ID a whisper is for. A name can be taken; an ID cannot.
 
     def public(self) -> dict:
         shown = {"id": self.id, "body": self.body, "by": self.by, "at": self.at}
@@ -54,13 +55,25 @@ class Note:
             shown["to"] = self.to
         if self.author:
             shown["author"] = self.author
+        if self.reader:
+            shown["reader"] = self.reader
         return shown
 
     def shown(self) -> dict:
-        """What a guest sees: everything but the hotel ID behind it."""
+        """What a guest sees: everything but the hotel IDs behind it."""
         shown = self.public()
         shown.pop("author", None)
+        shown.pop("reader", None)
         return shown
+
+    def heard_by(self, hotel_id: str | None, name: str) -> bool:
+        """May this guest read it? A whisper is for the two IDs at its ends."""
+        if not self.to:
+            return True
+        if not hotel_id:
+            return False
+        # A whisper kept from before readers has only a name to go by.
+        return hotel_id in (self.author, self.reader) or (not self.reader and name == self.to)
 
 
 @dataclass
@@ -125,15 +138,18 @@ class Colony:
             shown["key"] = self.key
         return shown
 
+    def inside(self) -> dict:
+        """What anyone who may look into the room sees: no whispers, and nobody's hotel ID."""
+        shown = self.public()
+        shown.pop("waiting", None)
+        shown["notes"] = [note.shown() for note in self.notes]
+        shown["chat"] = [line.shown() for line in self.chat if not line.to]
+        return shown
+
     def outside(self) -> dict:
         """What the lobby may see. An occupied room is a closed door."""
         if not self.private:
-            shown = self.public()
-            shown.pop("key", None)
-            shown.pop("waiting", None)
-            shown["notes"] = [note.shown() for note in self.notes]
-            shown["chat"] = [line.shown() for line in self.chat]
-            return shown
+            return self.inside()
         return {
             "id": self.id,
             "name": self.name,

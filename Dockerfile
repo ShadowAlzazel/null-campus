@@ -22,7 +22,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /colony
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY LICENSE.md colony.py serve.py ./
+COPY LICENSE.md backup.py colony.py serve.py ./
 COPY engine/ ./engine/
 COPY building/ ./building/
 COPY connectors/ ./connectors/
