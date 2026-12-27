@@ -81,5 +81,7 @@ export async function connectGuest(colony, name) {
   const args = { room: colony.id };
   if (colony.key) args.key = colony.key;
   const { data } = await rpc(url, session, 2, "tools/call", { name: "go", arguments: args });
+  // A tool's refusal is a result marked isError, not an error.
+  if (data.result?.isError) throw new Error(data.result.content?.[0]?.text || "The hotel refused the guest.");
   return data;
 }

@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 from building import data, passes, pnp, relay, signin
 from building.listen import BodyHandler, made_here
+from building.mcp import is_short
 from engine import graph
 from kinds.hotel.building import HOTEL, PLAN, lobby_name, timed_walk
 from kinds.hotel.network import handle_hotel
@@ -274,11 +275,6 @@ class Handler(BodyHandler):
         query = parse_qs(urlparse(self.path).query)
         return (query.get("id") or [""])[0].strip()
 
-    def _compact(self) -> bool:
-        """?compact=1 on the address: shorter tool lists and replies."""
-        query = parse_qs(urlparse(self.path).query)
-        return (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
-
     def _sent_to_sign_in(self, body) -> bool:
         """At the door for apps that sign in: answers whoever shows no good pass, and says whether it did."""
         why = signin.why_cannot(HOTEL)
@@ -298,7 +294,7 @@ class Handler(BodyHandler):
     def _mcp(self, body: dict) -> None:
         session = self.headers.get("Mcp-Session-Id")
         presented = self._hotel_id()
-        compact = self._compact()
+        compact = is_short(self.path)
 
         address = self._caller()
         guest = None

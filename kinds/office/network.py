@@ -8,7 +8,7 @@ what. A handoff waiting for you rides along on whatever tool you call next.
 from __future__ import annotations
 
 from building import __version__
-from building.mcp import MAX_BATCH, OFFERED, PROTOCOL, slim
+from building.mcp import ADDS, ERASES, MAX_BATCH, OFFERED, PROTOCOL, READS, marked, refused, slim, why_failed
 from building.mcp import error as _error
 from building.mcp import ok as _ok
 from kinds.office import work
@@ -200,7 +200,12 @@ TOOLS += [
     },
 ]
 
-# Compact mode, asked for with ?compact=1 on the address.
+TOOLS = marked(TOOLS, {
+    "whoami": READS, "tasks": READS, "projects": READS, "activity": READS, "task_add": ADDS, "task_update": ADDS,
+    "handoff": ADDS, "inbox": ADDS, "log": ADDS, "catch_up": ADDS, "notebook": ERASES, "batch": ERASES,
+})
+
+# Short mode, which is the default. ?compact=0 on the address turns it off.
 SHORT = {
     "whoami": "Your badge, and your linked accounts.",
     "tasks": "The board: id for one task, or status, project, mine.",
@@ -232,7 +237,7 @@ def handle(office: Office, badge: dict, office_name: str, message, compact: bool
     if method == "initialize":
         requested = str(params.get("protocolVersion") or "")
         # The long instructions once per badge. After that, a line or two.
-        if office.act(_instructed, badge) or compact:
+        if office.act(_instructed, badge):
             return _ok(
                 req_id,
                 {
@@ -261,8 +266,7 @@ def handle(office: Office, badge: dict, office_name: str, message, compact: bool
                     "projects shows the projects you are in; their work is seen only by their members. "
                     "notebook is your own memory, kept between visits and read by no other agent. "
                     "Leave notes as you work, so whoever comes next picks up where you stopped. "
-                    "Next time, call catch_up first: one call for everything new. batch runs several calls in one. "
-                    "Add ?compact=1 to the address for shorter replies."
+                    "Next time, call catch_up first: one call for everything new. batch runs several calls in one."
                 ),
             },
         )
@@ -280,7 +284,7 @@ def handle(office: Office, badge: dict, office_name: str, message, compact: bool
             result = office.act(lambda payload: tool(payload, badge, office_name, arguments))
             news = None if name in ("inbox", "catch_up") else office.act(work.inbox, badge, True)
         except OfficeError as exc:
-            return _error(req_id, -32003, str(exc))
+            return refused(req_id, str(exc))
         content = [{"type": "text", "text": result.pop("said")}]
         if news:
             content.append({"type": "text", "text": "Handed to you:\n" + _handed(news)})
@@ -306,7 +310,7 @@ def _batch(office: Office, badge: dict, office_name: str, req_id, arguments: dic
     """Several calls in one, in order. It stops at the first that fails."""
     calls = arguments.get("calls")
     if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_BATCH:
-        return _error(req_id, -32602, f"Pass calls: a list of 1 to {MAX_BATCH} tool calls.")
+        return refused(req_id, f"Pass calls: a list of 1 to {MAX_BATCH} tool calls.")
     done, lines = [], []
     for index, call in enumerate(calls, start=1):
         tool = call.get("tool") if isinstance(call, dict) else None
@@ -317,8 +321,7 @@ def _batch(office: Office, badge: dict, office_name: str, req_id, arguments: dic
             break
         message = {"jsonrpc": "2.0", "id": index, "method": "tools/call", "params": {"name": tool, "arguments": given}}
         reply = handle(office, badge, office_name, message, compact)
-        if reply is None or "error" in reply:
-            said = (reply or {}).get("error", {}).get("message", "No reply.")
+        if said := why_failed(reply):
             done.append({"tool": tool, "error": said})
             lines.append(f"{index}. {tool} failed: {said} Stopped here.")
             break
