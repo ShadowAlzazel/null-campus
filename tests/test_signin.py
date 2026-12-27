@@ -1,5 +1,6 @@
 """The door for apps that sign in: it lets in nobody without a pass, says where to get one, and leaves /mcp as it was."""
 
+import http.client
 import json
 import os
 import threading
@@ -68,6 +69,17 @@ class SignInTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("result", said)
         self.assertEqual([guest["name"] for guest in hotel.STORE.snapshot()["guests"]], ["Alo"])
+
+    def test_an_app_that_never_says_how_long_its_body_is_comes_in_too(self):
+        # http.client sends a body it cannot measure in chunks, as Caddy does.
+        conn = http.client.HTTPConnection(self.at.removeprefix("http://"), timeout=5)
+        self.addCleanup(conn.close)
+        said = {}
+        for body in (HELLO, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}):
+            conn.request("POST", "/numen/mcp", iter([json.dumps(body).encode()]), {"Authorization": f"Bearer {self.fresh()}"})
+            said[body["method"]] = json.loads(conn.getresponse().read()).get("result")
+        self.assertIn("protocolVersion", said["initialize"])
+        self.assertIn("catch_up", [tool["name"] for tool in said["tools/list"]["tools"]])
 
     def test_a_pass_that_ran_out_or_is_for_elsewhere_is_asked_for_again(self):
         for token in (signed(issued=1_700_000_000, expires=1_700_003_600), self.fresh(place="h_there"), "nms_secret"):

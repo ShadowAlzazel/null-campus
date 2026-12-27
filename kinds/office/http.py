@@ -238,6 +238,8 @@ class Handler(BodyHandler):
         if self.body_too_large() or int(self.headers.get("Content-Length") or 0) > API_BODY:
             raise OfficeError("That message is too large.", 413)
         raw = self.raw_body()
+        if len(raw) > API_BODY:
+            raise OfficeError("That message is too large.", 413)
         if not raw:
             return {}
         try:

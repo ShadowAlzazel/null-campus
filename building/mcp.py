@@ -4,7 +4,7 @@ limit, and the compact form of a tool. Each kind writes only its own tools and w
 from __future__ import annotations
 
 PROTOCOL = "2025-03-26"
-OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
+OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 MAX_BATCH = 10
 
 
