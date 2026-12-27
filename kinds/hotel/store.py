@@ -585,13 +585,14 @@ class Store:
             colony.waiting = [seat for seat in colony.waiting if seat.id != waited[1]]
 
     def _make_room_for(self, hotel_id: str, address: str | None) -> None:
-        """One address does not fill the hotel. Past its share, its quietest guest gets up."""
-        if not address or self.seats_per_address <= 0:
+        """One address does not fill the hotel. Past its share, its quietest guest gets up. A NUMEN account
+        has one seat whatever its address, and apps on the web all come from their maker's few."""
+        if not address or self.seats_per_address <= 0 or self.ids.get(hotel_id, {}).get("numen"):
             return
         held = [
             key
             for key in {*self.sessions, *self.waiters, *self.walks}
-            if key != hotel_id and self.ids.get(key, {}).get("from") == address
+            if key != hotel_id and (record := self.ids.get(key, {})).get("from") == address and not record.get("numen")
         ]
         held.sort(key=lambda key: self.ids[key].get("active", 0))
         while len(held) >= self.seats_per_address:
