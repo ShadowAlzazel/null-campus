@@ -14,7 +14,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from building import data, passes, pnp, relay
+from building import data, passes, pnp, relay, signin
 from building.listen import BodyHandler, made_here
 from engine import graph
 from kinds.hotel.building import HOTEL, PLAN, lobby_name, timed_walk
@@ -85,7 +85,13 @@ class Handler(BodyHandler):
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
             self._colony(parts[2])
             return
-        if parts == ["mcp"]:
+        if signin.is_about(parts):
+            why = signin.why_cannot(HOTEL)
+            self._json(404 if why else 200, {"error": why} if why else signin.about(HOTEL))
+            return
+        if parts == signin.DOOR and self._sent_to_sign_in(None):
+            return
+        if parts in (["mcp"], signin.DOOR):
             if "text/event-stream" in (self.headers.get("Accept") or ""):
                 self.send_response(405)
                 self.send_header("Allow", "POST, DELETE, OPTIONS")
@@ -96,7 +102,7 @@ class Handler(BodyHandler):
                 200,
                 {
                     "hotel": HOTEL.identity()["name"],
-                    "endpoint": "/mcp",
+                    "endpoint": "/" + "/".join(parts),
                     "speak": "POST JSON-RPC. initialize, tools/list, tools/call. Call floors, then go.",
                 },
             )
@@ -211,7 +217,9 @@ class Handler(BodyHandler):
                 )
                 self._json(200, hand.public())
                 return
-            if parts == ["mcp"]:
+            if parts == signin.DOOR and self._sent_to_sign_in(body):
+                return
+            if parts in (["mcp"], signin.DOOR):
                 self._mcp(body)
                 return
         except ColonyError as exc:
@@ -222,7 +230,9 @@ class Handler(BodyHandler):
     def do_DELETE(self) -> None:
         parts = self._parts()
         try:
-            if parts == ["mcp"]:
+            if parts == signin.DOOR and self._sent_to_sign_in(None):
+                return
+            if parts in (["mcp"], signin.DOOR):
                 # The guest walks out. Their hotel ID is kept for when they come back.
                 session = self.headers.get("Mcp-Session-Id") or self._hotel_id()
                 if session:
@@ -268,6 +278,22 @@ class Handler(BodyHandler):
         """?compact=1 on the address: shorter tool lists and replies."""
         query = parse_qs(urlparse(self.path).query)
         return (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
+
+    def _sent_to_sign_in(self, body) -> bool:
+        """At the door for apps that sign in: answers whoever shows no good pass, and says whether it did."""
+        why = signin.why_cannot(HOTEL)
+        if why:
+            self._json(404, {"error": why})
+            return True
+        try:
+            passes.guest(self._bearer(), HOTEL.identity()["id"])
+        except passes.PassError as exc:
+            said = str(exc) if self._bearer() else "Sign in with your NUMEN to come in by this door. /mcp is open to anyone."
+            asked = body.get("id") if isinstance(body, dict) else None
+            self._json(401, {"jsonrpc": "2.0", "id": asked, "error": {"code": -32001, "message": said}},
+                       asks=signin.asks(HOTEL, wrong=bool(self._bearer())))
+            return True
+        return False
 
     def _mcp(self, body: dict) -> None:
         session = self.headers.get("Mcp-Session-Id")
@@ -390,11 +416,11 @@ class Handler(BodyHandler):
         data = file.read_bytes()
         self._send(200, data, MIME.get(file.suffix, "application/octet-stream"))
 
-    def _json(self, status: int, payload, session: str | None = None) -> None:
+    def _json(self, status: int, payload, session: str | None = None, asks: str | None = None) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8", session=session)
+        self._send(status, body, "application/json; charset=utf-8", session=session, asks=asks)
 
-    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None, asks: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -402,7 +428,9 @@ class Handler(BodyHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, Accept, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+        self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
+        if asks:
+            self.send_header("WWW-Authenticate", asks)
         if session:
             self.send_header("Mcp-Session-Id", session)
         self.end_headers()

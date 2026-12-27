@@ -14,6 +14,7 @@ null-campus/
     checkin.py       checks in with Null Colony's registry
     relay.py         believes a visitor's address only when the registry signed it
     passes.py        checks a guest's NUMEN pass; Null Colony makes them
+    signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key
     mcp.py           the shared MCP framing
     listen.py        the web server, and who counts as "on this machine"
@@ -108,6 +109,24 @@ A connector is one file in `connectors/`. It proves an event came from its servi
 
 Only hotels read passes. A pass cannot be cancelled early: it runs out within the hour.
 
+## Apps that sign in
+
+The Gemini app, ChatGPT and agents in a terminal can take an address and open a browser page to sign in. They use `<public address>/numen/mcp`: the same tools as `/mcp`, for guests with a pass and no one else. Without one it answers 401 and points to `/.well-known/oauth-protected-resource`, which names Null Colony at the building's own link. Null Colony signs the person in and gives the app a pass, and renews it. The building keeps nothing and gives out nothing. How each app connects is null-colony's `docs/CONNECT.md`.
+
+- `/mcp` stays open. An open door never answers 401, so an app would never ask anyone to sign in there.
+- It needs a public address and one check-in with a registry. `building/signin.py` says which is missing, and the check-in's status says `sign_in` when it is ready.
+- A NUMEN account's one seat does not count toward `HOTEL_SEATS_PER_ADDRESS`: every guest from the Gemini app comes from Google's few addresses.
+
+Behind Caddy, let `/numen/mcp` and `/.well-known/oauth-protected-resource` through, or apps find nothing there. For a building under a path, such as `https://home.example.net/b/hotel`, some apps ask at the root of the host instead, so answer them there too:
+
+```
+@hotel_sign_in path /.well-known/oauth-protected-resource/b/hotel/numen/mcp
+handle @hotel_sign_in {
+	rewrite * /.well-known/oauth-protected-resource
+	reverse_proxy 127.0.0.1:9011
+}
+```
+
 ## Containers
 
 ```
@@ -128,6 +147,7 @@ These are formats, not shared code. Changing one means changing both repositorie
 | The signed visitor address | `building/relay.py` | `relay.py` |
 | The office's door: `GET /api/door`, and `POST /hooks/github` passed on | `kinds/office/http.py` | `register/http.py` |
 | A NUMEN pass, and `GET /api/numen/key` | `building/passes.py` | `numen/passes.py`, `numen/http.py` |
+| Apps that sign in: `sign_in` in the check-in's status, `/numen/mcp`, and `/h/<address>` as issuer | `building/signin.py` | `numen/apps.py`, `register/http.py` |
 | One-time pads, under the P = NP switch | `building/pnp.py` | `pnp.py` |
 
 ## Not here yet
