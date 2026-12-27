@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from building import Building, data
+from building import Building, data, signin
 from engine.words import clip
 
 NAME = "First Light"
@@ -43,12 +43,13 @@ class Hotel(Building):
         return self.keep(name=renamed)
 
     def status(self) -> dict:
-        """Seats taken, and floors."""
+        """Seats taken, floors, and whether apps can sign in."""
         from kinds.hotel.http import STORE
 
         shown = STORE.snapshot()
         return {"seated": sum(1 for guest in shown.get("guests") or [] if not guest.get("waiting")),
-                "floors": len(shown.get("floors") or [])}
+                "floors": len(shown.get("floors") or []),
+                "sign_in": not signin.why_cannot(self)}
 
     def opened(self, port: int):
         from kinds.hotel.http import Handler
