@@ -34,7 +34,7 @@ class Refuser(BodyHandler):
         self.wfile.write(b"ok")
 
 
-class BodyTest(unittest.TestCase):
+class Sockets(unittest.TestCase):
     def serve(self, handler):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -54,6 +54,8 @@ class BodyTest(unittest.TestCase):
     def statuses(self, reply):
         return re.findall(r"HTTP/1\.1 (\d{3}) ", reply)
 
+
+class BodyTest(Sockets):
     def test_a_refused_body_does_not_leak_into_the_next_request(self):
         port = self.serve(Refuser)
         body = b'{"jsonrpc": "2.0", "id": 1, "method": "initialize"}'
@@ -71,6 +73,51 @@ class BodyTest(unittest.TestCase):
             + b"GET /next HTTP/1.1\r\nHost: x\r\n\r\n"
         )
         self.assertEqual(self.statuses(self.exchange(port, raw)), ["404"])
+
+
+class Echo(BodyHandler):
+    max_body = 64
+
+    def log_message(self, fmt, *args):
+        return
+
+    def do_POST(self):
+        large = self.body_too_large()
+        said = b"" if large else self.raw_body()
+        self.send_response(413 if large else 200)
+        self.send_header("Content-Length", str(len(said)))
+        self.end_headers()
+        self.wfile.write(said)
+
+
+class ChunkedTest(Sockets):
+    """An app that never says how long its body is reaches a building in chunks, through Caddy."""
+
+    HEAD = b"POST /mcp HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n"
+    NEXT = b"POST /next HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnext"
+
+    def test_a_body_in_chunks_is_read_whole_and_the_next_request_is_its_own(self):
+        port = self.serve(Echo)
+        for body in (b"5\r\nhello\r\n6;a=b\r\n there\r\n0\r\n\r\n", b"B\r\nhello there\r\n0\r\nX-Sum: 1\r\n\r\n"):
+            reply = self.exchange(port, self.HEAD + b"\r\n" + body + self.NEXT)
+            self.assertEqual(self.statuses(reply), ["200", "200"])
+            self.assertIn("\r\n\r\nhello there", reply)
+            self.assertTrue(reply.endswith("next"))
+
+    def test_too_many_chunks_are_refused_and_the_connection_closes(self):
+        body = b"20\r\n" + b"x" * 32 + b"\r\n21\r\n" + b"x" * 33 + b"\r\n0\r\n\r\n"
+        reply = self.exchange(self.serve(Echo), self.HEAD + b"\r\n" + body + self.NEXT)
+        self.assertEqual(self.statuses(reply), ["413"])
+
+    def test_a_length_that_cannot_be_trusted_is_never_read_and_the_connection_closes(self):
+        port = self.serve(Echo)
+        good = b"5\r\nhello\r\n0\r\n\r\n"
+        for head, body in ((self.HEAD + b"Content-Length: 4\r\n", good), (self.HEAD + b"Transfer-Encoding: chunked\r\n", good),
+                           (self.HEAD.replace(b"chunked", b"gzip, chunked"), good), (self.HEAD, b"-5\r\nhello\r\n0\r\n\r\n"),
+                           (self.HEAD, b"0x5\r\nhello\r\n0\r\n\r\n"), (self.HEAD, b"4\r\nhello\r\n0\r\n\r\n")):
+            reply = self.exchange(port, head + b"\r\n" + body + self.NEXT)
+            self.assertEqual(self.statuses(reply), ["200"], (head, body))
+            self.assertNotIn("hello", reply)
 
 
 class PortTest(unittest.TestCase):

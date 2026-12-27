@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import logging
 import os
+import re
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +41,7 @@ class BodyHandler(BaseHTTPRequestHandler):
     def parse_request(self) -> bool:
         self._raw = b""
         self._answered = False
+        self._too_large = False
         ok = super().parse_request()
         if ok:
             self._raw = None
@@ -50,7 +52,7 @@ class BodyHandler(BaseHTTPRequestHandler):
             return self._raw
         self._raw = b""
         if self.headers.get("Transfer-Encoding"):
-            self.close_connection = True
+            self._raw = self._in_chunks()
             return self._raw
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -63,7 +65,47 @@ class BodyHandler(BaseHTTPRequestHandler):
             self._raw = self.rfile.read(length)
         return self._raw
 
+    def _in_chunks(self) -> bytes:
+        """A body sent with no length, as Caddy passes one on from an app that never said it. One that is too
+        long, or cannot be read for certain, counts as none, and the connection closes."""
+        coding = self.headers.get_all("Transfer-Encoding") or []
+        if [said.strip().lower() for said in coding] != ["chunked"] or "Content-Length" in self.headers:
+            self.close_connection = True
+            return b""
+        body = b""
+        while True:
+            line = self.rfile.readline(1024)
+            size = line.partition(b";")[0].strip()
+            if not line.endswith(b"\n") or not re.fullmatch(rb"[0-9a-fA-F]{1,8}", size):
+                break
+            length = int(size, 16)
+            if not length:
+                if self._past_trailers():
+                    return body
+                break
+            if len(body) + length > self.max_body:
+                self._too_large = True
+                break
+            part = self.rfile.read(length)
+            if len(part) < length or self.rfile.readline(3) != b"\r\n":
+                break
+            body += part
+        self.close_connection = True
+        return b""
+
+    def _past_trailers(self) -> bool:
+        for _ in range(20):
+            line = self.rfile.readline(1024)
+            if line in (b"\r\n", b"\n"):
+                return True
+            if not line.endswith(b"\n"):
+                return False
+        return False
+
     def body_too_large(self) -> bool:
+        if self.headers.get("Transfer-Encoding"):
+            self.raw_body()
+            return self._too_large
         try:
             return int(self.headers.get("Content-Length") or 0) > self.max_body
         except ValueError:

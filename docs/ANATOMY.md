@@ -17,7 +17,7 @@ null-campus/
     signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key
     mcp.py           the shared MCP framing
-    listen.py        the web server, and who counts as "on this machine"
+    listen.py        the web server, how a body is read (by its length or in chunks), and who counts as "on this machine"
     data.py config.py pnp.py    kept files, colony.toml, the P = NP switch
     backup.py        one encrypted file of everything kept: made, checked, restored
   kinds/
