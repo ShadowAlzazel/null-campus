@@ -117,7 +117,7 @@ A connector is one file in `connectors/`. It proves an event came from its servi
 
 ## A guest with a pass
 
-`building/passes.py` checks the signature, the place and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
+`building/passes.py` checks the signature, the place (its registry link `https://nullcolony.net/h/<address>`, keeping its bare id readable while older passes last) and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
 
 Only hotels read passes. A pass cannot be cancelled early: it runs out within the hour.
 

@@ -282,7 +282,7 @@ class Handler(BodyHandler):
             self._json(404, {"error": why})
             return True
         try:
-            passes.guest(self._bearer(), HOTEL.identity()["id"])
+            passes.guest(self._bearer(), passes.places(HOTEL))
         except passes.PassError as exc:
             said = str(exc) if self._bearer() else "Sign in with your NUMEN to come in by this door. /mcp is open to anyone."
             asked = body.get("id") if isinstance(body, dict) else None
@@ -301,7 +301,7 @@ class Handler(BodyHandler):
         token = self._bearer()
         if passes.is_pass(token):
             try:
-                guest = passes.guest(token, HOTEL.identity()["id"])
+                guest = passes.guest(token, passes.places(HOTEL))
             except passes.PassError as exc:
                 asked = body.get("id") if isinstance(body, dict) else None
                 self._json(401, {"jsonrpc": "2.0", "id": asked, "error": {"code": -32001, "message": str(exc)}})

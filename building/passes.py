@@ -49,7 +49,7 @@ def _public_key(text: str):
         raise PassError(f"This place does not have Null Colony's pass key: it should be {PUBLIC} and 43 characters.") from exc
 
 
-def check(token: str, public: str, place: str, now: float | None = None) -> dict:
+def check(token: str, public: str, place: str | tuple[str, ...] | list[str] | set[str], now: float | None = None) -> dict:
     """What the pass says, if it is good here and now. Otherwise PassError says why."""
     if pnp.on():
         raise PassError(pnp.SAID + " No pass is believed.")
@@ -65,7 +65,8 @@ def check(token: str, public: str, place: str, now: float | None = None) -> dict
     now = time.time() if now is None else now
     if not isinstance(said, dict) or said.get("v") != 1:
         raise PassError("That pass is of a version this place does not read.")
-    if said.get("place") != place:
+    allowed = (place,) if isinstance(place, str) else tuple(place)
+    if said.get("place") not in allowed:
         raise PassError("That pass is for another place.")
     issued, expires = said.get("issued"), said.get("expires")
     if not (isinstance(issued, int) and isinstance(expires, int)) or expires - issued > LONGEST or issued > now + SKEW:
@@ -108,7 +109,19 @@ class PassKey:
 KEY = PassKey()
 
 
-def guest(token: str, place: str) -> dict:
+def places(building) -> tuple[str, ...]:
+    """The pass places this building accepts: its registry link first, and its bare id while older passes last."""
+    record = building.identity()
+    found: list[str] = []
+    registers, address = checkin.registers(), record.get("address")
+    if registers and address:
+        found.append(f"{registers[0]}/h/{address}")
+    if record.get("id"):
+        found.append(record["id"])
+    return tuple(found)
+
+
+def guest(token: str, place: str | tuple[str, ...] | list[str] | set[str]) -> dict:
     """Who a pass presented at this place stands for: {numen, name, kind, may, ...}."""
     if pnp.on():
         raise PassError(pnp.SAID + " No pass is believed.")

@@ -63,6 +63,25 @@ class CheckTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NULLCOLONY_ASSUME_P_EQ_NP": "1"}):
             self.assertIn("No pass is believed", self.refused(signed()))
 
+    def test_a_pass_for_one_buildings_link_is_refused_at_another_with_the_same_id(self):
+        class FakeBuilding:
+            def __init__(self, address):
+                self._address = address
+
+            def identity(self):
+                return {"id": "h_same", "address": self._address}
+
+        with mock.patch.dict(os.environ, {"REGISTER_URL": "https://nullcolony.net"}):
+            first_places = passes.places(FakeBuilding("first-light"))
+            other_places = passes.places(FakeBuilding("second-light"))
+        self.assertEqual(first_places, ("https://nullcolony.net/h/first-light", "h_same"))
+        token = signed(place="https://nullcolony.net/h/first-light")
+        self.assertEqual(passes.check(token, PUBLIC, first_places, NOW + 10)["name"], "Alo")
+        with self.assertRaisesRegex(passes.PassError, "another place"):
+            passes.check(token, PUBLIC, other_places, NOW + 10)
+        legacy = signed(place="h_same")
+        self.assertEqual(passes.check(legacy, PUBLIC, first_places, NOW + 10)["name"], "Alo")
+
 
 class PassKeyTest(unittest.TestCase):
     def setUp(self):
