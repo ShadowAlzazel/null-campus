@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 
 from building.base import Building
+from building.mcp import READS
 
 ABOUT = 600
 MAX_OWNERS = 8
@@ -24,6 +25,7 @@ MAX_LINKS = 8
 ABOUT_TOOL = {
     "name": "about",
     "description": "Who runs this place, what it is for, and where their work is, such as their GitHub.",
+    "annotations": READS,
     "inputSchema": {
         "type": "object",
         "properties": {"id": {"type": "string", "description": "Your ID here, if your client does not send the session back."}},

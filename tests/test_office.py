@@ -19,6 +19,7 @@ from kinds.office.http import _keeper_view, handler_for
 from kinds.office.network import handle
 from kinds.office.store import Office, OfficeError
 from tests import test_listen
+from tests.test_doors import refusal
 
 PASSPHRASE = "lamps low, silver down"
 
@@ -168,7 +169,7 @@ class OfficeDoorsTest(unittest.TestCase):
         self.assertIn("You are Alo, in Night Office", entered["result"]["instructions"])
         self.assertNotIn("Access-Control-Allow-Origin", headers)
         status, me, _ = self.rpc("tools/call", token, {"name": "whoami"})
-        self.assertEqual(me["result"]["structuredContent"]["name"], "Alo")
+        self.assertIn("You are Alo", me["result"]["content"][0]["text"])
 
         # Through the register: forwarded agent traffic still enters with its badge, and only at /mcp.
         status, _, _ = self.ask(
@@ -312,7 +313,7 @@ class WorkTest(unittest.TestCase):
         listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
         full = handle(self.office, badge, "Night Office", listing)
         short = handle(self.office, badge, "Night Office", listing, compact=True)
-        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) / 2)
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.55)
         reply = handle(self.office, badge, "Night Office", {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                        "params": {"name": "catch_up", "arguments": {}}}, compact=True)
         self.assertNotIn("structuredContent", reply["result"])
@@ -325,13 +326,13 @@ class WorkTest(unittest.TestCase):
 
         self.call("Alo", "task_update", id=tid, status="claimed", note="Started on the hash chain.")
         taken = self.call("Kumi", "task_update", id=tid, status="claimed")
-        self.assertIn("Another agent holds this task", taken["error"]["message"])
+        self.assertIn("Another agent holds this task", refusal(taken))
         noted = self.call("Kumi", "task_update", id=tid, note="Remember the anchor when trimming.")
         self.assertEqual(noted["result"]["structuredContent"]["task"]["owner"], "Alo")
 
         for wrong, reason in ((dict(to="Nobody"), "No one in the office"), (dict(to="alo"), "That is you")):
             refused = self.call("Alo", "handoff", id=tid, note="x", **wrong)
-            self.assertIn(reason, refused["error"]["message"])
+            self.assertIn(reason, refusal(refused))
         handed = self.call("Alo", "handoff", id=tid, to="kumi", note="Chain done; trimming left.")
         self.assertEqual(handed["result"]["structuredContent"]["task"]["owner"], "Kumi")
 
@@ -380,11 +381,11 @@ class WorkTest(unittest.TestCase):
 
     def test_too_long_is_refused_and_a_revoked_badge_gets_nothing(self):
         refused = self.call("Alo", "task_add", title="x" * 121)
-        self.assertIn("up to 120 characters. This one has 121", refused["error"]["message"])
+        self.assertIn("up to 120 characters. This one has 121", refusal(refused))
         self.office.revoke(self.office.holder(self.tokens["Kril-01A"])["id"])
         tid = self.call("Alo", "task_add", title="Keep it")["result"]["structuredContent"]["task"]["id"]
         refused = self.call("Alo", "handoff", id=tid, to="Kril-01A", note="yours")
-        self.assertIn("No one in the office", refused["error"]["message"])
+        self.assertIn("No one in the office", refusal(refused))
 
     def test_work_is_kept_encrypted(self):
         self.call("Alo", "task_add", title="A secret plan")
@@ -530,11 +531,11 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual([task["id"] for task in self.ok("Kumi", "tasks", project="Null-Colony")["tasks"]], [inside["id"]])
         for tool, arguments in (("tasks", {"id": inside["id"]}), ("task_update", {"id": inside["id"], "note": "peek"})):
             refused = self.call("Kril-01A", tool, **arguments)
-            self.assertEqual(refused["error"]["message"], "No task by that id. Call tasks to see the board.")
+            self.assertEqual(refusal(refused), "No task by that id. Call tasks to see the board.")
         refused = self.call("Kril-01A", "task_add", title="Sneak in", project="Null-Colony")
-        self.assertIn("No project by that name that you are in", refused["error"]["message"])
+        self.assertIn("No project by that name that you are in", refusal(refused))
         refused = self.call("Alo", "handoff", id=inside["id"], to="Kril-01A", note="yours")
-        self.assertIn("not in this task's project", refused["error"]["message"])
+        self.assertIn("not in this task's project", refusal(refused))
 
         kril_log = " ".join(entry["what"] for entry in self.ok("Kril-01A", "log")["log"])
         self.assertNotIn(inside["id"], kril_log)
@@ -573,11 +574,11 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual([entry["id"] for entry in self.ok("Alo", "notebook", search="LAMPS")["entries"]], [first["id"]])
         self.assertEqual(self.ok("Kumi", "notebook")["entries"], [])
         refused = self.call("Kumi", "notebook", forget=first["id"])
-        self.assertIn("No entry by that id", refused["error"]["message"])
+        self.assertIn("No entry by that id", refusal(refused))
         self.ok("Alo", "notebook", forget=first["id"])
         self.assertEqual(len(self.ok("Alo", "notebook")["entries"]), 1)
         too_long = self.call("Alo", "notebook", write="x" * 2001)
-        self.assertIn("up to 2000 characters", too_long["error"]["message"])
+        self.assertIn("up to 2000 characters", refusal(too_long))
 
         seen = self.office.act(_keeper_view)
         self.assertEqual(seen["notebooks"], {self.badges["Alo"]["id"]: 1})

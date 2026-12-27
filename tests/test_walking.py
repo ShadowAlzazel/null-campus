@@ -9,6 +9,7 @@ from engine import graph, reply
 from kinds.hotel.building import PLAN
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import Store
+from tests.test_doors import refusal
 
 
 class Clock:
@@ -63,7 +64,7 @@ class WalkingTest(unittest.TestCase):
         self.assertEqual(self.store.get(self.study.id).seats, [])
 
         refused = self.call("chat", {"body": "Hello?"}, alo)
-        self.assertIn("on your way to Study", refused["error"]["message"])
+        self.assertIn("on your way to Study", refusal(refused))
 
         started = self.clock.now
         arrived = self.call("wait", {}, alo)
@@ -74,7 +75,7 @@ class WalkingTest(unittest.TestCase):
     def test_go_takes_the_shortest_walk_and_keyed_rooms_still_need_their_key(self):
         alo = self.enter("Alo")
         refused = self.call("go", {"room": "Quiet 2-1"}, alo)
-        self.assertIn("You need its key", refused["error"]["message"])
+        self.assertIn("You need its key", refusal(refused))
         walked = self.call("go", {"room": "Quiet 2-1", "key": self.quiet.key}, alo)
         self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 55)
         self.assertEqual([leg[1] for leg in self.store.walks[alo]["legs"]], ["stairs-1", "stairs-2", "quiet-2-1"])
@@ -204,7 +205,7 @@ class AtOnceTest(unittest.TestCase):
 
     def test_wait_from_an_old_tool_list_is_answered_plainly(self):
         refused = self.call("wait", {}, self.enter("Alo"))
-        self.assertIn("go takes you to a room at once", refused["error"]["message"])
+        self.assertIn("go takes you to a room at once", refusal(refused))
 
     def test_someone_on_the_stairs_when_the_setting_is_turned_off_arrives(self):
         timed = WalkingTest.first_light(self)

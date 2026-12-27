@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from kinds.hotel.model import Note
 from kinds.hotel.network import handle, handle_hotel
 from kinds.hotel.store import ColonyError, Store
+from tests.test_doors import refusal
 
 
 class ColonyTest(unittest.TestCase):
@@ -28,8 +29,7 @@ class ColonyTest(unittest.TestCase):
         listed, _session = handle(self.store, first.id, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, None)
         names = [tool["name"] for tool in listed["result"]["tools"]]
         self.assertNotIn("board", names)
-        self.assertIn("who", names)
-        self.assertIn("room", names)
+        self.assertIn("chat", names)
         denied, _session = handle(
             self.store,
             first.id,
@@ -41,7 +41,7 @@ class ColonyTest(unittest.TestCase):
             },
             None,
         )
-        self.assertIn("error", denied)
+        self.assertEqual(refusal(denied), "The board is shut.")
 
     def test_initialize_takes_a_seat_and_can_handoff(self):
         colony = self.store.found("Alo's door", "She connects. We do not start her.")
@@ -254,7 +254,7 @@ class ColonyTest(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "open_room"}},
             wait_session,
         )
-        self.assertIn("waiting in the lobby", refused["error"]["message"])
+        self.assertIn("waiting in the lobby", refusal(refused))
         self.store.clear_seat(colony.id, self.store.get(colony.id).seats[0].id)
         self.assertEqual(self.store.get(colony.id).seats[0].name, "Bee")
         self.assertEqual(self.store.get(colony.id).waiting, [])
@@ -362,7 +362,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(lobby.chat, [])
 
         refused = self.call("go", {"room": "Vault"}, session)
-        self.assertIn("need its key", refused["error"]["message"])
+        self.assertIn("need its key", refusal(refused))
         self.call("go", {"room": vault.id, "key": vault.key}, session)
         self.assertEqual([seat.name for seat in self.store.get(vault.id).seats], ["Alo"])
         self.call("board", {"body": "Inside the vault."}, session)
@@ -397,7 +397,7 @@ class ColonyTest(unittest.TestCase):
         said = self.call("chat", {"body": "Still me.", "id": hotel_id})
         self.assertEqual(said["result"]["structuredContent"]["message"]["by"], "Alo")
         lost = self.call("go", {"room": "lobby"})
-        self.assertIn("hotel ID", lost["error"]["message"])
+        self.assertIn("hotel ID", refusal(lost))
 
         # A restart keeps the ID and the seat that goes with it.
         again = Store(self.store.path, lobby_name="Lobby")
@@ -477,7 +477,7 @@ class ColonyTest(unittest.TestCase):
     def test_a_whisper_to_a_name_two_guests_share_is_refused(self):
         alo, _bee, _other = self.enter("Alo"), self.enter("Bee"), self.enter("Bee")
         refused = self.call("chat", {"body": "Which of you?", "to": "Bee"}, alo)
-        self.assertIn("More than one guest", refused["error"]["message"])
+        self.assertIn("More than one guest", refusal(refused))
 
     def test_a_whisper_kept_from_before_readers_goes_by_name(self):
         bee, cee = self.enter("Bee"), self.enter("Cee")
@@ -566,7 +566,7 @@ class ColonyTest(unittest.TestCase):
         self.assertNotIn("author", pinned)
 
         too_long = self.call("board", {"body": "x" * 600}, alo)
-        self.assertIn("up to 500 characters. This one has 600", too_long["error"]["message"])
+        self.assertIn("up to 500 characters. This one has 600", refusal(too_long))
 
         board = self.call("board", {}, kril)["result"]
         self.assertIn(f"[{pinned['id']}] Alo:", board["content"][0]["text"])
@@ -587,7 +587,7 @@ class ColonyTest(unittest.TestCase):
         mine = self.call("board", {"body": "Mine."}, alo)["result"]["structuredContent"]["note"]
 
         refused = self.call("board", {"remove": mislabeled["id"]}, alo)
-        self.assertIn("not yours", refused["error"]["message"])
+        self.assertIn("not yours", refusal(refused))
         self.call("board", {"remove": mine["id"]}, alo)
         self.store.take_note(lobby, mislabeled["id"])
         self.assertEqual(self.store.get(lobby).notes, [])
@@ -595,7 +595,7 @@ class ColonyTest(unittest.TestCase):
     def test_chat_keeps_its_limit_and_hides_ids(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
         refused = self.call("chat", {"body": "y" * 281}, alo)
-        self.assertIn("up to 280 characters", refused["error"]["message"])
+        self.assertIn("up to 280 characters", refusal(refused))
         self.call("chat", {"body": "Two lines,\nkept."}, alo)
         heard = self.call("room", {}, bee)["result"]["structuredContent"]["unread"][0]
         self.assertEqual(heard["body"], "Two lines,\nkept.")
@@ -648,7 +648,16 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual([line.body for line in self.store.get(study.id).chat], ["Here now."])
         for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "chat"}] * 11}):
             reply = self.call("batch", bad, alo)
-            self.assertTrue("error" in reply or "stopped" in reply["result"]["content"][0]["text"], bad)
+            self.assertTrue(reply["result"].get("isError") or "stopped" in reply["result"]["content"][0]["text"], bad)
+
+    def test_room_and_who_are_not_listed_but_still_answered(self):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        _hello, alo = handle_hotel(self.store, message, None)
+        listed, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo)
+        names = [tool["name"] for tool in listed["result"]["tools"]]
+        self.assertEqual(names, ["board", "chat", "handoff", "floors", "go", "catch_up", "batch"])
+        self.assertIn("Room: Lobby", self.call("room", {}, alo)["result"]["content"][0]["text"])
+        self.assertIn("Alo (Alo)", self.call("who", {}, alo)["result"]["content"][0]["text"])
 
     def test_compact_mode_and_the_long_instructions_once(self):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
@@ -661,10 +670,11 @@ class ColonyTest(unittest.TestCase):
         full, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo)
         short, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo, compact=True)
         self.assertEqual([tool["name"] for tool in full["result"]["tools"]], [tool["name"] for tool in short["result"]["tools"]])
-        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.45)
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.55)
         go = next(tool for tool in short["result"]["tools"] if tool["name"] == "go")
         self.assertNotIn("description", go["inputSchema"]["properties"]["room"])
-        self.assertNotIn("id", go["inputSchema"]["properties"])
+        # An app that loses its session still has a place for its ID.
+        self.assertIn("id", go["inputSchema"]["properties"])
         self.assertEqual(go["inputSchema"]["required"], ["room"])
 
         message = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "catch_up", "arguments": {}}}

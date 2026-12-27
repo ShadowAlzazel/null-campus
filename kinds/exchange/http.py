@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from building import pnp, relay
 from building.listen import BodyHandler, made_here
+from building.mcp import is_short
 from kinds.exchange.building import EXCHANGE
 from kinds.exchange.network import handle
 from kinds.exchange.store import Exchange, ExchangeError, brief
@@ -155,7 +156,7 @@ class Handler(BodyHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         presented = (query.get("id") or [""])[0].strip()
-        compact = (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
+        compact = is_short(self.path)
         auth = self.headers.get("Authorization") or ""
         reviewer = self.exchange.reviewer(auth[7:].strip()) if auth.lower().startswith("bearer ") else None
         if auth and pnp.on() and not made_here(self):
