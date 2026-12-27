@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from building import pnp
 from building.listen import BodyHandler, made_here
+from building.mcp import is_short
 from kinds.office import github, work
 from kinds.office.building import OFFICE
 from kinds.office.network import handle
@@ -188,8 +189,7 @@ class Handler(BodyHandler):
         badge = self._badge()
         if not badge:
             return
-        query = parse_qs(urlparse(self.path).query)
-        compact = (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
+        compact = is_short(self.path)
         try:
             body = self._body()
         except OfficeError as exc:

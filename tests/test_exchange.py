@@ -17,6 +17,7 @@ from kinds.exchange.http import handler_for
 from kinds.exchange.network import handle
 from kinds.exchange.store import LEASE_SECONDS, Exchange, ExchangeError
 from tests import test_listen
+from tests.test_doors import refusal
 
 
 class Clock:
@@ -290,7 +291,7 @@ class McpTest(Base):
         self.assertNotIn(kumi, brief)
 
         unknown = self.call("x_neverseen", "next")
-        self.assertIn("have not entered", unknown["error"]["message"])
+        self.assertIn("have not entered", refusal(unknown))
         self.assertIn("Bound the gaps", self.call(None, "items")["result"]["content"][0]["text"])
 
     def test_credit_and_elsewhere_through_mcp(self):

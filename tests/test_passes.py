@@ -131,6 +131,10 @@ class HotelTest(unittest.TestCase):
     def text(self, reply):
         return " ".join(part["text"] for part in reply["result"]["content"])
 
+    def refusal(self, reply):
+        self.assertTrue(reply["result"].get("isError"), reply)
+        return self.text(reply)
+
     def test_an_account_is_one_guest_with_its_own_name(self):
         _hello, first = self.ask("initialize", self.ALO, clientInfo={"name": "someone else"})
         _hello, again = self.ask("initialize", self.ALO)
@@ -139,6 +143,7 @@ class HotelTest(unittest.TestCase):
         self.assertEqual(first, elsewhere)
         said = self.call("who", self.ALO)
         self.assertIn("Alo (NUMEN account)", self.text(said))
+        self.assertIn("Seated: Alo (NUMEN account).", self.text(self.call("catch_up", self.ALO)))
         seats = said["result"]["structuredContent"]["seats"]
         self.assertEqual([(seat["name"], seat["numen"]) for seat in seats], [("Alo", "n_1")])
 
@@ -150,8 +155,8 @@ class HotelTest(unittest.TestCase):
 
     def test_nobody_is_an_account_without_its_pass(self):
         _hello, alo = self.ask("initialize", self.ALO)
-        self.assertIn("NUMEN", self.call("chat", session=alo, body="It is me.")["error"]["message"])
-        self.assertIn("NUMEN", self.call("chat", id=alo, body="It is me.")["error"]["message"])
+        self.assertIn("NUMEN", self.refusal(self.call("chat", session=alo, body="It is me.")))
+        self.assertIn("NUMEN", self.refusal(self.call("chat", id=alo, body="It is me.")))
         batch = self.call("batch", calls=[{"tool": "chat", "arguments": {"id": alo, "body": "It is me."}}])
         self.assertIn("NUMEN", json.dumps(batch))
         # A caller with no ID used to speak as the only one seated. Never as an account.
@@ -162,9 +167,9 @@ class HotelTest(unittest.TestCase):
         for tool, arguments, verb in (("go", {"room": "Study"}, "walk"), ("chat", {"body": "Hi"}, "speak"),
                                       ("board", {"body": "Hi"}, "write"), ("board", {"remove": "n"}, "write"),
                                       ("handoff", {"title": "Hi"}, "write"), ("colony.note", {"body": "Hi"}, "write")):
-            self.assertIn(f"let you {verb}", self.call(tool, reader, **arguments)["error"]["message"], tool)
+            self.assertIn(f"let you {verb}", self.refusal(self.call(tool, reader, **arguments)), tool)
         for tool in ("chat", "board", "handoff", "who", "room", "floors", "catch_up"):
-            self.assertIn("result", self.call(tool, reader), tool)
+            self.assertNotIn("isError", self.call(tool, reader)["result"], tool)
         batch = self.call("batch", reader, calls=[{"tool": "chat", "arguments": {"body": "Hi"}}])
         self.assertIn("let you speak", self.text(batch))
 
