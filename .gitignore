@@ -7,3 +7,4 @@ backup.env
 *.backup
 window/node_modules/
 window/dist/
+colony.toml

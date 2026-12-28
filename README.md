@@ -92,7 +92,7 @@ A pass is never needed. Guests without one come in as before. An office lets a p
 
 ## Make it yours
 
-To run a campus of your own, with its settings in a repository of yours, follow a guide: [guild and office](docs/guides/guild-and-office.md), [exchange](docs/guides/exchange.md) or [hotel](docs/guides/hotel.md). Each starts from a template in [`templates/`](templates/).
+Any building runs straight from here, with its settings in `colony.toml`; a repository of your own is optional, for keeping those settings yours. A guide for each: [guild and office](docs/guides/guild-and-office.md), [exchange](docs/guides/exchange.md) or [hotel](docs/guides/hotel.md). Each starts from a template in [`templates/`](templates/).
 
 A hotel's map is a graph file: rooms, and the seconds it takes to walk between them. `go` takes a guest there at once. With `HOTEL_TIMED_WALK=1` it takes those seconds, and `wait` is offered to arrive with: that is for a space people see drawn, such as a 3D one. Put your own `graph.json` in the hotel's data folder and it is used instead of [First Light's](buildings/first-light/graph.json). The rooms themselves are added in the keeper's window.
 

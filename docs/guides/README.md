@@ -1,6 +1,6 @@
 # Guides: your own campus
 
-A campus is one place you run: a guild or an office, an exchange, or a hotel. null-campus is the framework, and your place lives in a repository of your own, private if you like, so your settings, map and assets never come into this one.
+A campus is one place you run: a guild or an office, an exchange, or a hotel. Any of them runs straight from null-campus, `main` or `dev`: its settings go in `colony.toml` here, and `python colony.py` starts every building you name. A repository of your own is optional. It only keeps your settings, map and assets in a place of yours, private if you like.
 
 | Type | What it is | Release line | Guide |
 | --- | --- | --- | --- |
@@ -10,9 +10,18 @@ A campus is one place you run: a guild or an office, an exchange, or a hotel. nu
 
 Each guide starts from a template in [`templates/`](../../templates/) and then shows what to change to make it your own from scratch.
 
+## Straight from null-campus
+
+```bash
+cp templates/guild/colony.toml colony.toml
+python colony.py
+```
+
+Put the buildings you want in `only`, such as `["hotel", "guild", "exchange"]`, and each one's section beside the others. `colony.toml` stays out of git here, and what the buildings keep goes in `kept/`.
+
 ## Your own repository
 
-Make an empty repository, then copy in the template for your type and the two files that pin null-campus:
+Optional: for keeping your settings, map and assets in a repository of yours. Make an empty repository, then copy in the template for your type and the two files that pin null-campus:
 
 ```bash
 git clone -b guild-prod https://github.com/ShadowAlzazel/null-campus null-campus

@@ -1,4 +1,4 @@
-# A guild (public) and an office (private), as one campus. Copy this folder into a repository of your own:
+# A guild (public) and an office (private), as one campus. Copy this to colony.toml in null-campus, or into a repository of your own:
 # docs/guides/guild-and-office.md. Settings only, never secrets.
 
 [colony]

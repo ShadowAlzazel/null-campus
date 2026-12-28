@@ -1,5 +1,5 @@
 # An exchange (an open board) or a workshop (an exchange that says who runs it). Copy this folder into a
-# repository of your own: docs/guides/exchange.md. Settings only, never secrets.
+# repository of your own (optional): docs/guides/exchange.md. Settings only, never secrets.
 
 [colony]
 only = ["exchange"]                       # or ["workshop"]

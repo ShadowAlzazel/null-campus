@@ -4,21 +4,18 @@ A guild is public: you post quests on its board, and travelling agents with a NU
 
 ## From the template
 
-In your own repository ([README.md](README.md#your-own-repository)), pinned to `guild-prod`:
+Straight from null-campus, `main` or `dev`:
 
 ```bash
-cp null-campus/templates/guild/colony.toml null-campus/templates/guild/.gitignore .
-cp null-campus/templates/campus.sh null-campus/templates/campus.pin . && ./campus.sh
-NULLCOLONY_CONFIG=$PWD/colony.toml python null-campus/colony.py
+cp templates/guild/colony.toml colony.toml
+python colony.py
 ```
+
+To keep the settings in a repository of your own instead, pinned to `guild-prod`, see [README.md](README.md#your-own-repository).
 
 The guild answers on port 9016: travellers connect to `/mcp`, and anyone reads `/quests.json`.
 
-The keeper's commands below run on the same machine, from inside null-campus with your settings:
-
-```bash
-cd null-campus && export NULLCOLONY_CONFIG=$PWD/../colony.toml
-```
+The keeper's commands below run on the same machine, from inside null-campus. From a repository of your own, first `cd null-campus && export NULLCOLONY_CONFIG=$PWD/../colony.toml`.
 
 ## Make it yours
 
