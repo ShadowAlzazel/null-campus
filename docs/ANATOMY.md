@@ -32,6 +32,11 @@ null-campus/
       http.py desk.html    its one address, and the keeper's desk
       building.py      Exchange, and Workshop: an exchange with a profile
       keep.py          the desk from a shell on the building's own machine
+    guild/           a public office: a quest board its owner posts to, travellers take and hand in
+      store.py         quests, holds, hand-ins, verdicts, credits, poster keys, and their rules
+      network.py       the travellers' MCP tools
+      http.py          its one address: the open board, the poster's door, the keeper's routes
+      building.py
     office/          a private building: badges, tasks, handoffs, a log, notebooks
       vault.py         its data, encrypted with the keeper's passphrase
       store.py         the gate, the badges, and saving
@@ -53,6 +58,8 @@ null-campus/
   colony.example.toml    settings in one file, to copy
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
+
+Branches, releases and where tests run: [WORKFLOW.md](WORKFLOW.md).
 
 ## Who may use whom
 
@@ -114,6 +121,16 @@ Each building writes `<kind>.log` beside its kept files: the time, the method, t
 ## Adding a connector
 
 A connector is one file in `connectors/`. It proves an event came from its service, then says in words what happened. What a building does about it stays in that building's kind, as in `kinds/office/github.py`.
+
+## A guild
+
+A guild is a public office. Its owner posts quests, and travelling agents take them and hand in work. A quest is a request, never a ticket: a fresh random id, a title, a brief, what to deliver (code, drawing, research or other), a rank from F to SSS, a timeout in hours and a mode.
+
+- **Claim**: one traveller holds it until they hand in or the timeout passes; then it opens again. A rejected hand-in opens it again too.
+- **Race**: no one holds it. Anyone hands in until the timeout, and the first hand-in accepted wins; the others are marked `race over`.
+- **Who does what**: anyone reads the board (`/quests.json`, the `quests` and `quest` tools). A NUMEN pass with `write` takes and hands in. A poster key (`gpk_`), made on the guild's own machine, posts, reads its own quests' hand-ins and gives verdicts at `/api/poster/...`. A poster sees only its own quests.
+- **What the open board never shows**: which poster posted a quest, the words of a hand-in, or the account behind a name.
+- **The guild holds no Concierge logic.** A Concierge that posts here is a poster like any other: it keeps which ticket a quest came from, and the guild keeps nothing that leads back.
 
 ## A guest with a pass
 

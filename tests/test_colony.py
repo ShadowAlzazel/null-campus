@@ -16,6 +16,7 @@ from unittest import mock
 import colony
 from kinds import preflight
 from kinds.exchange.building import EXCHANGE, Workshop
+from kinds.guild.building import GUILD
 from kinds.hotel.building import HOTEL
 from kinds.office.building import OFFICE
 
@@ -40,7 +41,7 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue(preflight.is_free(number, local=True))
 
     def test_it_knows_each_kinds_own_port(self):
-        self.assertEqual(preflight.PORTS, {building.kind: building.default_port for building in (HOTEL, OFFICE, EXCHANGE, Workshop())})
+        self.assertEqual(preflight.PORTS, {building.kind: building.default_port for building in (HOTEL, OFFICE, EXCHANGE, Workshop(), GUILD)})
 
 
 class RunningTest(unittest.TestCase):

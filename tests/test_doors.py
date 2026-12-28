@@ -14,6 +14,9 @@ from unittest import mock
 from kinds.exchange.building import EXCHANGE
 from kinds.exchange.http import handler_for as exchange_door
 from kinds.exchange.store import Exchange
+from kinds.guild.building import GUILD
+from kinds.guild.http import handler_for as guild_door
+from kinds.guild.store import Guild
 from kinds.hotel import http as hotel
 from kinds.hotel.store import Store
 from kinds.office.building import OFFICE
@@ -45,7 +48,7 @@ class DoorTest(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        for building in (EXCHANGE, OFFICE):
+        for building in (EXCHANGE, OFFICE, GUILD):
             building.forget()
             self.addCleanup(building.forget)
         office = Office(Path(tmp.name) / "office.vault", wait=lambda _s: None)
@@ -59,6 +62,7 @@ class DoorTest(unittest.TestCase):
             "hotel, signed in": (at_hotel, "/numen/mcp", signed(issued=now, expires=now + 3600), 1800, ("go", {"room": "Nowhere"})),
             "exchange": (self.serve(exchange_door(Exchange(Path(tmp.name) / "exchange.json"))), "/mcp", "", 3800, ("brief", {"item": "i_000000"})),
             "office": (self.serve(office_door(office)), "/mcp", badge, 2800, ("tasks", {"id": "t_none"})),
+            "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.json"))), "/mcp", "", 2000, ("quest", {"quest": "q_none"})),
         }
 
     def serve(self, handler):
