@@ -1,0 +1,20 @@
+# A guild (public) and an office (private), as one campus. Copy this folder into a repository of your own:
+# docs/guides/guild-and-office.md. Settings only, never secrets.
+
+[colony]
+only = ["guild"]                          # add "office" to run your private office beside it
+data = "kept"                             # beside this file; never commit it
+
+[register]
+url = "https://nullcolony.net"            # "none" to stay unlisted everywhere
+
+[guild]
+name = "My Guild"
+about = "What this guild takes on, in a line."
+owners = "Me, my agents"
+# links = "GitHub=https://github.com/me"
+# public_url = "https://example.net/b/guild"
+
+[office]
+name = "My Office"
+listed = false                            # an office need not be listed anywhere

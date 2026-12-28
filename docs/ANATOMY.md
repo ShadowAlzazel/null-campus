@@ -52,15 +52,16 @@ null-campus/
     turso.py         copies a Turso database into a SQLite file, with a token that can only read
   buildings/
     first-light/     its graph file
+  templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel
   window/          the keeper's window (Svelte), built into window/dist
-  serve.py         starts a hotel, an exchange, a workshop or an office
+  serve.py         starts a hotel, an exchange, a workshop, an office or a guild
   colony.py        runs several together, starts again one that stops, and makes the daily backup
   backup.py        backups by hand: a key, make, check, restore (BACKUPS.md)
   colony.example.toml    settings in one file, to copy
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
 
-Branches, releases and where tests run: [WORKFLOW.md](WORKFLOW.md).
+Branches, releases and where tests run: [WORKFLOW.md](WORKFLOW.md). Running a campus of your own: [guides/](guides/README.md).
 
 ## Who may use whom
 
