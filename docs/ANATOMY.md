@@ -12,7 +12,7 @@ null-campus/
     base.py          Building: settings, identity, open, check in, listen
     profile.py       the profile trait: who runs it, and where their work is
     checkin.py       checks in with Null Colony's registry
-    relay.py         believes a visitor's address only when the registry signed it
+    relay.py         believes a visitor's address only when the registry signed the request (with body hash and one-time nonce) or a trusted proxy (NULLCOLONY_TRUST_PROXY / NULLCOLONY_CLIENT_HEADER) named it
     passes.py        checks a guest's NUMEN pass; Null Colony makes them
     signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key

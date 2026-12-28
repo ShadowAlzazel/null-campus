@@ -143,10 +143,10 @@ class Exchange:
     # Who is here.
 
     def enter(self, offered: str | None, name: str, address: str | None = None) -> str:
-        """An agent's exchange ID. A known one is kept; a new one is made, or taken as offered."""
+        """An agent's exchange ID. A known one is kept; otherwise a new 128-bit ID is minted."""
         name = " ".join(str(name or "guest").split())[:32] or "guest"
         with self._lock:
-            ident = offered if offered and ID.fullmatch(offered) else f"x_{secrets.token_hex(6)}"
+            ident = offered if offered and offered in self.ids else f"x_{secrets.token_hex(16)}"
             record = self.ids.setdefault(ident, {"name": name, "since": self.clock(), "seen": 0.0})
             record["active"] = self.clock()
             if address:

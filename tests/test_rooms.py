@@ -682,5 +682,29 @@ class ColonyTest(unittest.TestCase):
         self.assertNotIn("structuredContent", reply["result"])
         self.assertIn("In Lobby, as Alo.", reply["result"]["content"][0]["text"])
 
+    def test_private_room_keys_and_guest_ids_are_strong_and_wrong_keys_rate_limited(self):
+        from kinds.hotel.building import HOTEL
+        from kinds.hotel.store import KEY_TRIES, ColonyError
+
+        quiet = self.store.found("Quiet", "Secret", private=True)
+        # At least 128 bits of entropy (token_urlsafe(24) is 32 chars = 192 bits).
+        self.assertGreaterEqual(len(quiet.key), 32)
+        self.assertEqual(self.store.by_key(quiet.key, address="198.51.100.1").id, quiet.id)
+        self.assertRegex(self.store.new_id(), r"^g_[0-9a-f]{32}$")
+        self.assertEqual(len(HOTEL.fresh({})["keeper"]), 64)
+        # An older short key loaded from disk still opens its room.
+        quiet.key = "quiet-deadbeef"
+        self.assertEqual(self.store.by_key("quiet-deadbeef", address="198.51.100.1").id, quiet.id)
+        # Repeated wrong keys from one visitor are rate-limited (429), while another visitor is unaffected.
+        for _ in range(KEY_TRIES):
+            with self.assertRaises(ColonyError) as caught:
+                self.store.by_key("wrong-key", address="198.51.100.2")
+            self.assertEqual(caught.exception.status, 404)
+        with self.assertRaises(ColonyError) as limited:
+            self.store.by_key("quiet-deadbeef", address="198.51.100.2")
+        self.assertEqual(limited.exception.status, 429)
+        self.assertEqual(self.store.by_key("quiet-deadbeef", address="198.51.100.3").id, quiet.id)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,20 +51,51 @@ class CheckInTest(unittest.TestCase):
         self.assertEqual((sent[0]["listed"], sent[0]["status"]), (False, {"seated": 1}))
 
     def test_a_building_believes_only_a_visitor_the_register_signed(self):
+        relay.forget_seen()
         secret = relay.new_secret()
-        signed = relay.headers(secret, "198.51.100.7", "POST", "/mcp?id=g_1")
+        body = b'{"jsonrpc":"2.0","method":"tools/list"}'
+        signed = relay.headers(secret, "198.51.100.7", "POST", "/mcp?id=g_1", body)
 
-        def asked(headers, client="127.0.0.1", path="/mcp?id=g_1", method="POST"):
-            return SimpleNamespace(headers=headers, client_address=(client, 1), path=path, command=method)
+        def asked(headers, client="127.0.0.1", path="/mcp?id=g_1", method="POST", raw=body):
+            return SimpleNamespace(
+                headers=headers,
+                client_address=(client, 1),
+                path=path,
+                command=method,
+                raw_body=lambda: raw,
+            )
 
         self.assertEqual(relay.visitor(asked({**signed, "X-Forwarded-For": "203.0.113.1"}), secret), "198.51.100.7")
-        # Forged, for another path, for another building, or stale: the connection's own word is used.
-        forged = {**signed, relay.CLIENT: "192.0.2.99"}
-        self.assertEqual(relay.visitor(asked({**forged, "X-Forwarded-For": "203.0.113.1"}), secret), "203.0.113.1")
-        self.assertIsNone(relay.vouched(asked(signed, path="/api/enter"), secret))
-        self.assertIsNone(relay.vouched(asked(signed), relay.new_secret()))
-        with mock.patch.object(relay.time, "time", return_value=int(signed[relay.MOMENT]) + 600):
-            self.assertIsNone(relay.vouched(asked(signed), secret))
+        # Sending the exact same signature twice is refused on the second try.
+        self.assertIsNone(relay.vouched(asked(signed), secret))
+
+        # Replaying a signed request with a modified body is refused.
+        fresh = relay.headers(secret, "198.51.100.7", "POST", "/mcp?id=g_1", body)
+        self.assertIsNone(relay.vouched(asked(fresh, raw=b'{"jsonrpc":"2.0","method":"evil"}'), secret))
+        # The unused valid request still works once with its real body.
+        self.assertEqual(relay.vouched(asked(fresh), secret), "198.51.100.7")
+
+        # Legacy v1 signature (no body hash) stays accepted once for one release, then refused on replay.
+        moment = int(relay.time.time())
+        legacy = {
+            relay.CLIENT: "198.51.100.8",
+            relay.MOMENT: str(moment),
+            relay.SIGN: relay._sign_v1(secret, "198.51.100.8", moment, "POST", "/mcp?id=g_1"),
+        }
+        self.assertEqual(relay.vouched(asked(legacy), secret), "198.51.100.8")
+        self.assertIsNone(relay.vouched(asked(legacy), secret))
+
+        # Forged, for another path, for another building, or stale: X-Forwarded-For is ignored without a trusted proxy.
+        forged = {**fresh, relay.CLIENT: "192.0.2.99"}
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(relay.visitor(asked({**forged, "X-Forwarded-For": "203.0.113.1"}), secret), "127.0.0.1")
+        with mock.patch.dict(os.environ, {"NULLCOLONY_TRUST_PROXY": "127.0.0.1"}, clear=True):
+            self.assertEqual(relay.visitor(asked({**forged, "X-Forwarded-For": "203.0.113.1"}), secret), "203.0.113.1")
+        other = relay.headers(secret, "198.51.100.7", "POST", "/mcp?id=g_1", body)
+        self.assertIsNone(relay.vouched(asked(other, path="/api/enter"), secret))
+        self.assertIsNone(relay.vouched(asked(other), relay.new_secret()))
+        with mock.patch.object(relay.time, "time", return_value=int(other[relay.MOMENT]) + 600):
+            self.assertIsNone(relay.vouched(asked(other), secret))
         self.assertEqual(relay.visitor(asked({}), secret), "127.0.0.1")
 
 

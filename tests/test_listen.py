@@ -257,12 +257,13 @@ class CloudVisitorTest(unittest.TestCase):
         return SimpleNamespace(client_address=("172.16.0.2", 4000), headers=headers, command="POST", path="/mcp")
 
     def test_a_cloud_proxys_own_header_names_the_visitor(self):
-
         spoofed = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9", "Fly-Client-IP": "203.0.113.9"}
         with mock.patch.dict(os.environ, {}, clear=True):
-            # Unset, as on every building today: the first forwarded address, as always.
-            self.assertEqual(relay.visitor(self.request(**spoofed), None), "6.6.6.6")
+            # Unset, forged X-Forwarded-For is ignored and the connection's own peer address is kept.
+            self.assertEqual(relay.visitor(self.request(**spoofed), None), "172.16.0.2")
             self.assertEqual(relay.visitor(self.request(), None), "172.16.0.2")
+        with mock.patch.dict(os.environ, {"NULLCOLONY_TRUST_PROXY": "172.16.0.0/16"}, clear=True):
+            self.assertEqual(relay.visitor(self.request(**spoofed), None), "6.6.6.6")
         with mock.patch.dict(os.environ, {"NULLCOLONY_CLIENT_HEADER": "Fly-Client-IP"}, clear=True):
             self.assertEqual(relay.visitor(self.request(**spoofed), None), "203.0.113.9")
             self.assertEqual(relay.visitor(self.request(), None), "172.16.0.2")
