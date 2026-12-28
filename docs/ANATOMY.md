@@ -54,6 +54,8 @@ null-campus/
   keeper.py        the keeper's requests from afar, signed on their own machine
 ```
 
+Branches, releases and where tests run: [WORKFLOW.md](WORKFLOW.md).
+
 ## Who may use whom
 
 ```
