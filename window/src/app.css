@@ -12,8 +12,8 @@
   --jewel: linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.04) 46%, transparent 58%),
     linear-gradient(125deg, rgba(180, 226, 207, 0.62) 0%, rgba(79, 158, 130, 0.38) 38%, rgba(79, 158, 130, 0.3) 56%, rgba(79, 158, 130, 0.46) 100%);
   --jewel-shadow: 0 14px 28px -16px rgba(29, 94, 75, 0.55), inset 0 2px 2px rgba(255, 255, 255, 0.82), inset 0 -3px 10px rgba(79, 158, 130, 0.34);
-  --clear: linear-gradient(145deg, rgba(255, 253, 248, 0.42), rgba(248, 242, 230, 0.26) 52%, rgba(255, 252, 245, 0.34));
-  --clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), inset 0 1.5px 1px rgba(255, 255, 255, 0.66), inset 0 -1.5px 6px rgba(102, 84, 62, 0.08);
+  --clear: linear-gradient(145deg, rgba(255, 249, 232, 0.52), rgba(251, 236, 202, 0.36) 52%, rgba(255, 246, 222, 0.46));
+  --clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), inset 0 1.5px 1px rgba(255, 252, 238, 0.78), inset 0 -1.5px 6px rgba(186, 138, 52, 0.1);
   --well: inset 0 2px 4px rgba(29, 22, 17, 0.1), 0 1px 0 rgba(255, 255, 255, 0.4);
   --color-gilt: #8f6d24;
   --color-stone: #2a221c;
@@ -411,8 +411,8 @@ textarea {
   padding: var(--space-3);
   border-radius: 22px;
   background: var(--clear);
-  -webkit-backdrop-filter: blur(8px) saturate(112%);
-  backdrop-filter: blur(8px) saturate(112%);
+  -webkit-backdrop-filter: blur(10px) saturate(112%);
+  backdrop-filter: blur(10px) saturate(112%);
   box-shadow: var(--clear-shadow);
 }
 
