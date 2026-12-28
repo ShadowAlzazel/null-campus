@@ -134,6 +134,16 @@ def _proxy_trusted(peer: str) -> bool:
     return False
 
 
+def warn_if_all_look_alike(public_url: str | None) -> str:
+    """A building with a public address and nothing to tell its visitors apart by: a startup warning."""
+    if not (public_url or "").strip():
+        return ""
+    if any(os.environ.get(name, "").strip() for name in ("NULLCOLONY_TRUST_PROXY", "NULLCOLONY_CLIENT_HEADER")):
+        return ""
+    return ("NULLCOLONY_TRUST_PROXY is not set: behind a proxy, every visitor looks like the same one. "
+            'With Caddy on this machine, set trust_proxy = "loopback" under [colony] in colony.toml.')
+
+
 def visitor(handler, secret: str | None, body: bytes | None = None) -> str:
     """Where a visitor connects from: the register's signed word, a configured cloud proxy header,
     X-Forwarded-For only from a trusted proxy (NULLCOLONY_TRUST_PROXY), else the connection."""

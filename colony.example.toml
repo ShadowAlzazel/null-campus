@@ -4,6 +4,7 @@
 
 [colony]
 only = ["hotel", "exchange"]              # what `python colony.py` starts
+# trust_proxy = "loopback"                # behind Caddy or another proxy on this machine: it says who each visitor is
 # data = "C:/colony-data"                 # where kept files live (default: kept/, beside the code)
 
 [backup]
