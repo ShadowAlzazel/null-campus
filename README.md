@@ -82,6 +82,6 @@ An exchange reads `EXCHANGE_`, a workshop `WORKSHOP_` and an office `OFFICE_` in
 
 ## Work on it
 
-`pip install ruff`, then `scripts/check.sh` runs the lint and the tests. Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
+`pip install ruff`, then `scripts/check.sh` runs the lint and the tests. GitHub runs them only for `main` and pull requests into it. Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
 
 The license is in [LICENSE.md](LICENSE.md).
