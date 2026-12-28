@@ -42,6 +42,10 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(found["NULLCOLONY_DATA"], str((Path(self.tmp.name) / "kept").resolve()))
         self.assertEqual(config.only(self.file), ["hotel", "exchange"])
 
+    def test_the_file_can_say_which_proxy_to_trust(self):
+        self.file.write_text('[colony]\ntrust_proxy = "loopback"\n', encoding="utf-8")
+        self.assertEqual(config.settings(self.file), {"NULLCOLONY_TRUST_PROXY": "loopback"})
+
     def test_the_environment_wins(self):
         with mock.patch.dict(os.environ, {"REGISTER_URL": "none"}, clear=False):
             for name in ("HOTEL_PUBLIC_URL", "HOTEL_LISTED", "REGISTER_PORT", "NULLCOLONY_DATA"):

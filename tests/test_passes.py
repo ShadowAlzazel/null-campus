@@ -8,7 +8,7 @@ from unittest import mock
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from building import passes
+from building import passes, relay
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import Store
 
@@ -176,6 +176,9 @@ class PassKeyTest(unittest.TestCase):
         ):
             PublicBuilding().run(9011)
         self.assertIn("NUMEN_PUBLIC", buf.getvalue())
+        self.assertIn("NULLCOLONY_TRUST_PROXY", buf.getvalue())
+        with mock.patch.dict(os.environ, {"NULLCOLONY_TRUST_PROXY": "loopback"}):
+            self.assertEqual(relay.warn_if_all_look_alike("https://home.example/b/hotel"), "")
         self.assertEqual(passes.warn_if_unpinned(""), "")
         with mock.patch.dict(os.environ, {"NUMEN_PUBLIC": PUBLIC}):
             self.assertEqual(passes.warn_if_unpinned("https://home.example/b/hotel"), "")
