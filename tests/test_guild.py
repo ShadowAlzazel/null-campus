@@ -127,6 +127,16 @@ class DoorTest(unittest.TestCase):
         _status, board = self.ask("GET", "/quests.json")
         self.assertEqual([found["id"] for found in board["quests"]], [said["quest"]["id"]])
 
+    def test_the_keepers_desk_opens_only_on_this_machine(self):
+        for headers, wanted in (({}, 200), ({"X-Forwarded-For": "203.0.113.9"}, 404), ({"Via": "1.1 Caddy"}, 404)):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("GET", "/", headers=headers)
+            reply = conn.getresponse()
+            page = reply.read()
+            conn.close()
+            self.assertEqual(reply.status, wanted, headers)
+            self.assertEqual(b"keeper's desk" in page, wanted == 200)
+
 
 if __name__ == "__main__":
     unittest.main()

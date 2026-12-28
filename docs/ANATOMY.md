@@ -35,7 +35,7 @@ null-campus/
     guild/           a public office: a quest board its owner posts to, travellers take and hand in
       store.py         quests, holds, hand-ins, verdicts, credits, poster keys, and their rules
       network.py       the travellers' MCP tools
-      http.py          its one address: the open board, the poster's door, the keeper's routes
+      http.py desk.html    its one address: the open board, the poster's door, the keeper's routes and desk
       building.py
     office/          a private building: Campus Keys, tasks, handoffs, a log, notebooks
       vault.py         its data, encrypted with the keeper's passphrase

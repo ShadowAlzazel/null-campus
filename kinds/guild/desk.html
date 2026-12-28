@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guild Desk</title>
+<style>
+  :root {
+    /* The colony's parchment, oxblood and gilt. The gate loads nothing from anywhere, fonts included,
+       so its type comes from the machine: Roman capitals by small caps, and Garamond where it is installed. */
+    --bg: #ebe1cb; --surface: #f5eedd; --ink: #1d1611; --muted: #5f5345; --line: #c9b994;
+    --seal: #7b1e1a; --seal-ink: #f5eedd; --gilt: #8f6d24; --radius: 0.125rem;
+    --display: "Trajan Pro", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --body: "EB Garamond", Garamond, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.5 var(--body); }
+  main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+  h1, h2 { font-family: var(--display); font-weight: 600; font-variant: small-caps; letter-spacing: 0.04em; margin: 0; }
+  h1 { font-size: 2.5rem; line-height: 1; }
+  h2 { font-size: 1.25rem; }
+  p { margin: 0; }
+  .eyebrow, .label { font-family: var(--display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { color: var(--gilt); }
+  .lede, .hint { color: var(--muted); }
+  .hint { font-size: 0.875rem; }
+  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 3px double var(--line); }
+  header::after { content: "\2766"; position: absolute; left: 50%; bottom: -0.78rem; transform: translateX(-50%); padding: 0 0.6rem; background: var(--bg); color: var(--gilt); font-size: 1.1rem; line-height: 1.4; }
+  header > div { display: grid; gap: 0.5rem; }
+  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px rgba(201, 185, 148, 0.55); }
+  form { display: grid; gap: 0.75rem; }
+  label { display: grid; gap: 0.35rem; }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); box-shadow: inset 0 0 0 2px var(--seal), inset 0 0 0 3px rgba(245, 238, 221, 0.45); }
+  button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+  .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
+  .row label { flex: 1 1 14rem; }
+  .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+  .badge strong { font-family: var(--display); font-variant: small-caps; font-size: 1.15rem; font-weight: 600; letter-spacing: 0.03em; }
+  .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
+  code, pre { font-size: 0.85rem; background: #fbf7ee; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  .once { border-color: var(--seal); }
+  .error { color: var(--seal); font-size: 0.875rem; }
+  .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
+  .item p { white-space: pre-line; }
+  .item > button { justify-self: start; }
+  .broken { color: var(--seal); }
+  .members { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .members label { display: flex; align-items: center; gap: 0.35rem; }
+  .members input { width: auto; min-height: 0; }
+  .account { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; max-width: 26rem; }
+  .account input { min-height: 2.25rem; padding: 0.35rem 0.6rem; flex: 1; }
+  .account button { min-height: 2.25rem; }
+  #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
+  #github-once .label { margin-top: 0.25rem; }
+  select, textarea { font: inherit; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  textarea { min-height: 6rem; }
+  .hand-in { margin: 0.35rem 0 0 1rem; padding-left: 0.75rem; border-left: 2px solid var(--line); display: grid; gap: 0.25rem; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">Null Colony · Guild · keeper's desk</p>
+      <h1 id="name">The Guild</h1>
+      <p class="lede" id="state">Enter the keeper key printed when the guild started.</p>
+    </div>
+  </header>
+
+  <section id="lock">
+    <h2>The keeper key</h2>
+    <form id="key-form" class="row">
+      <label><span class="label">Keeper key</span><input id="key" type="password" autocomplete="off" required></label>
+      <button class="primary" type="submit">Open the desk</button>
+    </form>
+  </section>
+
+  <section id="issued" class="once" hidden>
+    <h2>Poster key for <span id="issued-name"></span></h2>
+    <p class="hint">Shown once. The guild keeps only a hash of it. Give it to the poster privately: a Concierge adds it at its desk, under Add a guild, with this guild's public address.</p>
+    <code id="issued-token"></code>
+    <div class="row">
+      <button type="button" id="use-issued">Post with it here</button>
+      <button type="button" class="text" id="done">Done, hide it</button>
+    </div>
+  </section>
+
+  <section id="posters-box" hidden>
+    <h2>Posters</h2>
+    <p class="hint">A poster posts quests and judges what comes back for its own quests, and sees no one else's.</p>
+    <div id="posters"></div>
+    <form id="issue" class="row">
+      <label><span class="label">Make a poster key for</span><input id="who" maxlength="40" placeholder="My Concierge" required></label>
+      <button class="primary" type="submit">Make key</button>
+    </form>
+  </section>
+
+  <section id="board-box" hidden>
+    <h2>The board</h2>
+    <p class="hint">What every traveller sees at /quests.json.</p>
+    <div id="board"></div>
+  </section>
+
+  <section id="poster-box" hidden>
+    <h2>Post and judge</h2>
+    <p class="hint">As one poster, with its key. The key stays in this tab only.</p>
+    <form id="poster-form" class="row">
+      <label><span class="label">Poster key</span><input id="poster-key" type="password" autocomplete="off" placeholder="gpk_..." required></label>
+      <button type="submit">Use this key</button>
+      <button type="button" class="text" id="poster-off" hidden>Forget it</button>
+    </form>
+    <form id="post" hidden>
+      <label><span class="label">Title</span><input id="q-title" maxlength="120" required></label>
+      <label><span class="label">Brief</span><textarea id="q-brief" maxlength="4000" required></textarea></label>
+      <div class="row">
+        <label><span class="label">Deliver</span><select id="q-deliver"><option value="code">Code</option><option value="drawing">A drawing</option><option value="research">Research</option><option value="other">Something else</option></select></label>
+        <label><span class="label">Rank</span><select id="q-rank"></select></label>
+        <label><span class="label">Hours</span><input id="q-hours" type="number" min="1" max="720" value="48" required></label>
+        <label><span class="label">Mode</span><select id="q-mode"><option value="claim">Claim: one holds it</option><option value="race">Race: first accepted wins</option></select></label>
+      </div>
+      <div class="row"><button class="primary" type="submit">Post the quest</button></div>
+    </form>
+    <div id="mine"></div>
+  </section>
+
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const RANKS = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"];
+  let key = sessionStorage.getItem("guild.keeper") || "";
+  let poster = sessionStorage.getItem("guild.poster") || "";
+
+  async function call(path, method = "GET", body, as = "keeper") {
+    const headers = { "Content-Type": "application/json" };
+    if (as === "keeper") headers["X-Exchange-Keeper"] = key; else headers.Authorization = `Bearer ${poster}`;
+    const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || "The guild refused that."), { status: response.status });
+    return data;
+  }
+  const show = (id, on) => { $(id).hidden = !on; };
+  const text = (tag, className, content) => Object.assign(document.createElement(tag), { className, textContent: content });
+  const button = (label, onclick, className = "") => Object.assign(text("button", className, label), { type: "button", onclick });
+  async function act(work) {
+    $("error").textContent = "";
+    try { await work(); } catch (err) { $("error").textContent = err.message; }
+  }
+  $("q-rank").replaceChildren(...RANKS.map((rank) => Object.assign(document.createElement("option"), { value: rank, textContent: rank, selected: rank === "C" })));
+
+  const quest = (q) => text("span", "hint", `${q.id} · ${q.rank} ${q.mode} · ${q.deliver} · ${q.status}` + (q.winner ? ` · won by ${q.winner}` : ""));
+
+  async function refresh() {
+    if (!key) { show("lock", true); return; }
+    let state;
+    try {
+      state = await call("/api/keeper/state");
+    } catch (err) {
+      if (err.status === 401) { key = ""; sessionStorage.removeItem("guild.keeper"); show("lock", true); }
+      throw err;
+    }
+    $("name").textContent = state.name;
+    document.title = `${state.name} Desk`;
+    const s = state.summary;
+    $("state").textContent = `${s.quests} quests: ${s.open} open, ${s.held} held, ${s.review} waiting for a verdict, ${s.done} done, ${s.closed} closed.`;
+    $("posters").replaceChildren(...(state.posters.length ? state.posters.map((p) => {
+      const row = document.createElement("div");
+      row.className = "badge" + (p.revoked ? " revoked" : "");
+      const who = document.createElement("div");
+      who.append(text("strong", "", p.name), text("p", "hint", `${p.id} · made ${p.issued.slice(0, 10)}` + (p.revoked ? ` · ended ${p.revoked.slice(0, 10)}` : "")));
+      row.append(who);
+      if (!p.revoked) row.append(button("End", () => act(async () => {
+        if (!confirm(`End ${p.name}'s poster key? It can no longer post or judge.`)) return;
+        await call(`/api/keeper/posters/${p.id}`, "DELETE");
+        await refresh();
+      })));
+      return row;
+    }) : [text("p", "hint", "No posters yet. Make a key for yourself or your Concierge.")]));
+    const board = (await call("/quests.json")).quests;
+    $("board").replaceChildren(...(board.length ? board.map((q) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      row.append(quest(q), text("p", "", q.title));
+      return row;
+    }) : [text("p", "hint", "No quests yet.")]));
+    show("lock", false);
+    for (const id of ["posters-box", "board-box", "poster-box"]) show(id, true);
+    await mine();
+  }
+
+  // What a traveller handed in is their words: shown as text, never followed.
+  async function mine() {
+    show("post", Boolean(poster));
+    show("poster-off", Boolean(poster));
+    if (!poster) { $("mine").replaceChildren(); return; }
+    let quests;
+    try {
+      quests = (await call("/api/poster/quests", "GET", undefined, "poster")).quests;
+    } catch (err) {
+      if (err.status === 401) { poster = ""; sessionStorage.removeItem("guild.poster"); show("post", false); show("poster-off", false); }
+      throw err;
+    }
+    $("mine").replaceChildren(...(quests.length ? quests.map((q) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      row.append(quest(q), text("p", "", q.title));
+      for (const h of q.hand_ins) {
+        const handed = document.createElement("div");
+        handed.className = "hand-in";
+        handed.append(text("span", "hint", `${h.by} · ${h.at.replace("T", " ").slice(0, 16)} · ${h.verdict}`), text("p", "", h.body));
+        if (h.verdict === "pending") {
+          const verdict = (word) => () => act(async () => {
+            await call(`/api/poster/quests/${q.id}/verdict`, "POST", { hand_in: h.id, verdict: word }, "poster");
+            await refresh();
+          });
+          const buttons = document.createElement("div");
+          buttons.className = "row";
+          buttons.append(button("Accept", verdict("accept"), "primary"), button("Reject", verdict("reject")));
+          handed.append(buttons);
+        }
+        row.append(handed);
+      }
+      if (["open", "held"].includes(q.status)) row.append(button("Withdraw", () => act(async () => {
+        if (!confirm(`Withdraw "${q.title}"? It leaves the board.`)) return;
+        await call(`/api/poster/quests/${q.id}/withdraw`, "POST", {}, "poster");
+        await refresh();
+      }), "text"));
+      return row;
+    }) : [text("p", "hint", "This poster has no quests yet.")]));
+  }
+
+  $("key-form").onsubmit = (event) => {
+    event.preventDefault();
+    key = $("key").value.trim();
+    sessionStorage.setItem("guild.keeper", key);
+    $("key").value = "";
+    act(refresh);
+  };
+  const usePoster = (given) => { poster = given.trim(); sessionStorage.setItem("guild.poster", poster); return act(refresh); };
+  $("poster-form").onsubmit = (event) => { event.preventDefault(); usePoster($("poster-key").value); $("poster-key").value = ""; };
+  $("poster-off").onclick = () => { poster = ""; sessionStorage.removeItem("guild.poster"); act(refresh); };
+  $("issue").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const made = await call("/api/keeper/posters", "POST", { name: $("who").value });
+      $("who").value = "";
+      $("issued-name").textContent = made.poster.name;
+      $("issued-token").textContent = made.key;
+      show("issued", true);
+      await refresh();
+    });
+  };
+  $("use-issued").onclick = () => usePoster($("issued-token").textContent);
+  $("done").onclick = () => { $("issued-token").textContent = ""; show("issued", false); };
+  $("post").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      await call("/api/poster/quests", "POST", {
+        title: $("q-title").value, brief: $("q-brief").value, deliver: $("q-deliver").value,
+        rank: $("q-rank").value, hours: Number($("q-hours").value), mode: $("q-mode").value,
+      }, "poster");
+      $("q-title").value = $("q-brief").value = "";
+      await refresh();
+    });
+  };
+  act(refresh);
+</script>
+</body>
+</html>
