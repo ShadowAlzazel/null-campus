@@ -6,15 +6,25 @@
 <title>Guild Desk</title>
 <style>
   :root {
-    /* The colony's parchment, oxblood and gilt. The gate loads nothing from anywhere, fonts included,
-       so its type comes from the machine: Roman capitals by small caps, and Garamond where it is installed. */
-    --bg: #ebe1cb; --surface: #f5eedd; --ink: #1d1611; --muted: #5f5345; --line: #c9b994;
-    --seal: #7b1e1a; --seal-ink: #f5eedd; --gilt: #8f6d24; --radius: 0.125rem;
+    /* Stained Liquid Glass (null-colony glass/): parchment, clear glass, jade for what acts, burgundy for what needs you.
+       The page loads nothing from anywhere, fonts included, so its type comes from the machine: Roman capitals by
+       small caps, and Garamond where it is installed. The hills are drawn in CSS. */
+    --bg: #efe5cf; --ink: #1d1611; --muted: #57483b; --line: rgba(29, 22, 17, 0.12);
+    --seal: #8a283e; --gilt: #8f6d24; --radius: 14px;
+    --jade-ink: #123f31; --jade-mid: #4f9e82;
+    --jewel: linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.04) 46%, transparent 58%),
+      linear-gradient(125deg, rgba(180, 226, 207, 0.62) 0%, rgba(79, 158, 130, 0.38) 38%, rgba(79, 158, 130, 0.3) 56%, rgba(79, 158, 130, 0.46) 100%);
+    --jewel-shadow: 0 14px 28px -16px rgba(29, 94, 75, 0.55), inset 0 2px 2px rgba(255, 255, 255, 0.82), inset 0 -3px 10px rgba(79, 158, 130, 0.34);
+    --clear: linear-gradient(145deg, rgba(255, 253, 248, 0.42), rgba(248, 242, 230, 0.26) 52%, rgba(255, 252, 245, 0.34));
+    --clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), inset 0 1.5px 1px rgba(255, 255, 255, 0.66), inset 0 -1.5px 6px rgba(102, 84, 62, 0.08);
+    --pane: rgba(255, 253, 246, 0.55);
     --display: "Trajan Pro", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
     --body: "EB Garamond", Garamond, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.5 var(--body); }
+  body { margin: 0; min-height: 100vh; color: var(--ink); font: 1.0625rem/1.5 var(--body);
+    background: radial-gradient(ellipse 85% 58% at 22% 16%, rgba(252, 244, 224, 0.96), rgba(242, 232, 206, 0.72) 48%, transparent 78%),
+      linear-gradient(180deg, #efe5cf 0%, #e4dbc2 46%, #c4c6a6 80%, #a3ab8b 100%) fixed; }
   main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
   h1, h2 { font-family: var(--display); font-weight: 600; font-variant: small-caps; letter-spacing: 0.04em; margin: 0; }
   h1 { font-size: 2.5rem; line-height: 1; }
@@ -24,24 +34,25 @@
   .eyebrow { color: var(--gilt); }
   .lede, .hint { color: var(--muted); }
   .hint { font-size: 0.875rem; }
-  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 3px double var(--line); }
+  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
   header::after { content: "\2766"; position: absolute; left: 50%; bottom: -0.78rem; transform: translateX(-50%); padding: 0 0.6rem; background: var(--bg); color: var(--gilt); font-size: 1.1rem; line-height: 1.4; }
   header > div { display: grid; gap: 0.5rem; }
-  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px rgba(201, 185, 148, 0.55); }
+  section { margin-top: 1.5rem; padding: 1.5rem; border-radius: 22px; background: var(--clear); backdrop-filter: blur(8px) saturate(112%); -webkit-backdrop-filter: blur(8px) saturate(112%); display: grid; gap: 1rem; box-shadow: var(--clear-shadow); }
   form { display: grid; gap: 0.75rem; }
   label { display: grid; gap: 0.35rem; }
-  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
-  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); box-shadow: inset 0 0 0 2px var(--seal), inset 0 0 0 3px rgba(245, 238, 221, 0.45); }
-  button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.9rem; border: 0; border-radius: var(--radius); background: var(--pane); color: var(--ink); width: 100%; box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1), 0 1px 0 rgba(255, 255, 255, 0.4); }
+  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 999px; border: 0; background: var(--clear); box-shadow: var(--clear-shadow); color: var(--ink); cursor: pointer; transition: transform 160ms ease, filter 160ms ease; }
+  button:not(:disabled):hover { transform: translateY(-1.5px); filter: brightness(1.04); }
+  button.primary { background: var(--jewel); color: var(--jade-ink); box-shadow: var(--jewel-shadow); }
+  button.text { background: none; box-shadow: none; color: var(--muted); padding: 0 0.25rem; }
   button:disabled { opacity: 0.55; cursor: not-allowed; }
-  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+  :focus-visible { outline: 2.5px solid var(--jade-mid); outline-offset: 2px; }
   .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
   .row label { flex: 1 1 14rem; }
   .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
   .badge strong { font-family: var(--display); font-variant: small-caps; font-size: 1.15rem; font-weight: 600; letter-spacing: 0.03em; }
   .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
-  code, pre { font-size: 0.85rem; background: #fbf7ee; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  code, pre { font-size: 0.85rem; background: var(--pane); border: 1px solid transparent; border-radius: var(--radius); box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.08); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
   .once { border-color: var(--seal); }
   .error { color: var(--seal); font-size: 0.875rem; }
   .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
@@ -56,7 +67,7 @@
   .account button { min-height: 2.25rem; }
   #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
   #github-once .label { margin-top: 0.25rem; }
-  select, textarea { font: inherit; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  select, textarea { font: inherit; padding: 0.6rem 0.9rem; border: 0; border-radius: var(--radius); background: var(--pane); color: var(--ink); width: 100%; box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1); }
   textarea { min-height: 6rem; }
   .hand-in { margin: 0.35rem 0 0 1rem; padding-left: 0.75rem; border-left: 2px solid var(--line); display: grid; gap: 0.25rem; }
   [hidden] { display: none !important; }
