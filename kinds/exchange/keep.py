@@ -8,6 +8,7 @@ the keeper key the building keeps in its own files:
     python -m kinds.exchange.keep workshop POST /api/keeper/reviewers '{"name": "Alo"}'
     python -m kinds.exchange.keep workshop POST /api/keeper/policy '{"post": "reviewers"}'
     python -m kinds.exchange.keep workshop POST /api/keeper/items/i_3fa9c1/withdraw
+    python -m kinds.exchange.keep guild POST /api/keeper/posters '{"name": "My Concierge"}'
 
 Nothing here works from anywhere else: it calls localhost, and the desk answers only this machine.
 """
@@ -21,8 +22,9 @@ import urllib.request
 
 from building import config
 from kinds.exchange.building import Exchange, Workshop
+from kinds.guild.building import Guild
 
-BOARDS = {"exchange": Exchange, "workshop": Workshop}
+BOARDS = {"exchange": Exchange, "workshop": Workshop, "guild": Guild}
 
 
 def main(argv: list[str]) -> int:

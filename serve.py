@@ -7,6 +7,7 @@ From the repo root:
     python serve.py exchange                         an exchange, on port 9014
     python serve.py workshop                         a workshop, on port 9015
     python serve.py office                           an office, on port 9012, sealed until you open its gate
+    python serve.py guild                            a guild, on port 9016, with a quest board
 
 A building started with --name keeps its own files in <kind>s/<name>/ inside the data folder: its own
 identity, keeper key and contents. It checks in with the registry like any other and gets its own
@@ -19,7 +20,8 @@ import re
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description="Start a building.")
-parser.add_argument("kind", nargs="?", default="hotel", choices=["hotel", "exchange", "workshop", "office"], help="what to start (default hotel)")
+KINDS = ["hotel", "exchange", "workshop", "office", "guild"]
+parser.add_argument("kind", nargs="?", default="hotel", choices=KINDS, help="what to start (default hotel)")
 parser.add_argument("--name", help="a new building's name; it gets its own folder")
 parser.add_argument("--port", type=int, help="the port to listen on (default: the kind's own)")
 args = parser.parse_args()
@@ -58,6 +60,10 @@ def main() -> None:
         from kinds.office.building import OFFICE
 
         OFFICE.run()
+    elif args.kind == "guild":
+        from kinds.guild.building import GUILD
+
+        GUILD.run()
     else:
         from kinds.exchange.building import EXCHANGE, Workshop
 
