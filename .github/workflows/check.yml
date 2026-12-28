@@ -1,12 +1,7 @@
-# The full check, for main only: a pull request into main, and main itself. Not on dev: run scripts/check.sh there.
-# By hand on any branch: Actions, Check, Run workflow.
+# By hand only: Actions, Run workflow. Releases run scripts/check.sh locally instead (docs/WORKFLOW.md).
 name: Check
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
