@@ -5,6 +5,7 @@ From the repo root:
     python colony.py                          check, then run a hotel, an office and an exchange
     python colony.py --only hotel,workshop    only these
     python colony.py --check                  only check
+    python colony.py --caddy                  print the Caddy site for them, to paste into the Caddyfile
 
 With [backup] folder set, it also makes one backup a day (backup.py).
 What starts can also be set in colony.toml ([colony] only). Each building's lines are marked with its
@@ -22,6 +23,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from building import config
 from kinds import preflight
@@ -94,10 +96,35 @@ def stop_on_signals() -> None:
             signal.signal(getattr(signal, name), stop)
 
 
+def caddy(kinds: list[str]) -> str:
+    """One Caddy site for each host the buildings' public addresses name, passing on only PUBLIC paths."""
+    sites: dict[str, list[str]] = {}
+    left_out = []
+    for kind in kinds:
+        public = urlparse(os.environ.get(f"{kind.upper()}_PUBLIC_URL") or "")
+        if public.scheme != "https" or not public.hostname:
+            left_out.append(kind)
+            continue
+        prefix, port = public.path.rstrip("/"), preflight.port(kind)
+        lines = sites.setdefault(public.netloc, [])
+        lines += [f"\t@{kind} path {' '.join(prefix + path for path in preflight.PUBLIC[kind])}", f"\thandle @{kind} {{"]
+        lines += [f"\t\turi strip_prefix {prefix}"] if prefix else []
+        lines += [f"\t\treverse_proxy 127.0.0.1:{port}", "\t}"]
+        if prefix and "/numen/mcp" in preflight.PUBLIC[kind]:
+            # Some apps look for where to sign in at the root of the host.
+            lines += [f"\t@{kind}_sign_in path /.well-known/oauth-protected-resource{prefix}/numen/mcp",
+                      f"\thandle @{kind}_sign_in {{", "\t\trewrite * /.well-known/oauth-protected-resource",
+                      f"\t\treverse_proxy 127.0.0.1:{port}", "\t}"]
+    out = [f"{host} {{\n" + "\n".join(lines) + "\n\thandle {\n\t\trespond 404\n\t}\n}" for host, lines in sites.items()]
+    out += [f"# {kind}: no public HTTPS address set, so it stays off the internet." for kind in left_out]
+    return "\n\n".join(out)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run several buildings together.")
     parser.add_argument("--check", action="store_true", help="only check that everything is ready")
     parser.add_argument("--only", default="", help=f"comma-separated: {', '.join(preflight.PORTS)}")
+    parser.add_argument("--caddy", action="store_true", help="print the Caddy site for them, from their public addresses")
     args = parser.parse_args()
     # colony.toml first: every building started from here inherits what it sets. The environment wins.
     try:
@@ -112,6 +139,9 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown building: {', '.join(unknown)}")
     chosen = [kind for kind in preflight.PORTS if kind in named]
+    if args.caddy:
+        print(caddy(chosen), flush=True)
+        return 0
 
     print("Checking:", flush=True)
     ready = preflight.report(chosen)

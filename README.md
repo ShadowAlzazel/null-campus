@@ -76,9 +76,10 @@ The gate also connects GitHub. Name the repositories, then give GitHub the webho
 python colony.py                          # a hotel, an office and an exchange
 python colony.py --only hotel,workshop    # only these
 python colony.py --check                  # only check that everything is ready
+python colony.py --caddy                  # print the Caddy site for them, ready to paste
 ```
 
-Each line is marked with its building's name, and one that stops is started again. To keep your settings in a file, copy `colony.example.toml` to `colony.toml`.
+Each line is marked with its building's name, and one that stops is started again. Behind Caddy, set each building's `public_url` and `--caddy` prints the site to paste into your Caddyfile: only the paths agents, the window and the register need, each to its building's port. A building with no public address is left off the internet. To keep your settings in a file, copy `colony.example.toml` to `colony.toml`.
 
 `colony.py` also makes one encrypted backup a day, once you say where to: see [docs/BACKUPS.md](docs/BACKUPS.md).
 

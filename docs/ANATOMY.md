@@ -46,7 +46,7 @@ null-campus/
       http.py gate.html    its one address, and the keeper's gate
       keep.py          the gate from a shell on the office's own machine
       building.py
-    preflight.py     is everything ready, and every port free
+    preflight.py     is everything ready, and every port free; each kind's port and the paths it shows the internet
   connectors/      other services, proven and read; they know no building
     github.py        is an event really GitHub's, and what does it say happened
     turso.py         copies a Turso database into a SQLite file, with a token that can only read
@@ -56,7 +56,7 @@ null-campus/
                    campus.sh and campus.pin, which pin null-campus in a campus's own repository
   window/          the keeper's window (Svelte), built into window/dist
   serve.py         starts a hotel, an exchange, a workshop, an office or a guild
-  colony.py        runs several together, starts again one that stops, and makes the daily backup
+  colony.py        runs several together, starts again one that stops, makes the daily backup, and prints their Caddy site
   backup.py        backups by hand: a key, make, check, restore (BACKUPS.md)
   colony.example.toml    settings in one file, to copy
   keeper.py        the keeper's requests from afar, signed on their own machine

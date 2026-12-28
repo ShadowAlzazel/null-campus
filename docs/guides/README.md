@@ -17,7 +17,7 @@ cp templates/guild/colony.toml colony.toml
 python colony.py
 ```
 
-Put the buildings you want in `only`, such as `["hotel", "guild", "exchange"]`, and each one's section beside the others. `colony.toml` stays out of git here, and what the buildings keep goes in `kept/`.
+Put the buildings you want in `only`, such as `["hotel", "guild", "exchange"]`, and each one's section beside the others. `colony.toml` stays out of git here, and what the buildings keep goes in `kept/`. Behind Caddy, give each building its `public_url`, and `python colony.py --caddy` prints the site to paste into your Caddyfile.
 
 ## Your own repository
 
