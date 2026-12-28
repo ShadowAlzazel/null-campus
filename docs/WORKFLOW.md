@@ -4,10 +4,10 @@ All work happens on `dev`. `main` holds every campus type and its templates. Eac
 
 ```
  short branches (guild-kind, fixes...)
-            │  pull request
+            │  pushed, after scripts/check.sh passes here
             ▼
           dev          all three campus types are built here
-            │  pull request, the check runs
+            │  the owner says a story is ready: pull request, the check runs
             ▼
           main         every kind, template and guide
      ┌──────┼──────────────┐
@@ -23,8 +23,8 @@ guild-prod  exchange-prod  hotel-prod     each a released campus line
 | Branch | What it is | Moves when |
 | --- | --- | --- |
 | short branches | one piece of work | you start it, from `dev` |
-| `dev` | where all three types are worked on | a short branch's pull request is merged |
-| `main` | every kind, template and guide, tested | the owner merges `dev` by pull request |
+| `dev` | where all three types are worked on | work is pushed to it once `scripts/check.sh` passes locally; no pull request needed |
+| `main` | every kind, template and guide, tested | the owner says a big enough story is ready, and merges `dev` by pull request |
 | `guild-prod` | the released guild and office | the owner releases: moved to a commit on `main` |
 | `exchange-prod` | the released exchange, forum and workshop | the owner releases |
 | `hotel-prod` | the released hotel | the owner releases |
@@ -39,6 +39,6 @@ A campus you run, such as Golden Star River Guild, lives in a repository of its 
 
 The check (`scripts/check.sh`: lint and tests, and the window's build) runs on GitHub only on the way into `main`: on a pull request into `main` and when `main` moves, each job with a time limit. It can also be run by hand from the Actions tab. Pushes to `dev`, short branches and `-prod` branches run nothing, because a release moves to a commit `main` already passed. Merge `dev` into `main` by pull request, so the check runs before it.
 
-On your own machine, `scripts/check.sh` runs whenever you like.
+`dev` has no CI, because many agents push to it and every run costs. Run `scripts/check.sh` on your own machine before you push to `dev`; it takes under a minute. Not taken: a check on every push to `dev`, or pull requests into it.
 
 A test earns its place by proving a rule someone could break: it is named after what it proves, and it fails when the rule does. Not taken: the same thing tested again in another layer or on another branch.
