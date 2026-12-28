@@ -1,5 +1,7 @@
 # Workflow
 
+The Keeper releases it from main.
+
 ```
 dev    agents push here once scripts/check.sh prints RESULT PASS
  │     on the owner's word: python scripts/release.py
