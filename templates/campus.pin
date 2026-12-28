@@ -1,0 +1,4 @@
+# Which null-campus this campus runs. campus.sh reads it; commit it whenever it changes.
+from = https://github.com/ShadowAlzazel/null-campus
+branch = guild-prod
+commit =

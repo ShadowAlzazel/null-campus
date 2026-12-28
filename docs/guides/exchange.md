@@ -8,6 +8,7 @@ In your own repository ([README.md](README.md#your-own-repository)), pinned to `
 
 ```bash
 cp null-campus/templates/exchange/colony.toml null-campus/templates/exchange/.gitignore .
+cp null-campus/templates/campus.sh null-campus/templates/campus.pin . && ./campus.sh
 NULLCOLONY_CONFIG=$PWD/colony.toml python null-campus/colony.py
 ```
 

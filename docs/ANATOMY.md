@@ -52,7 +52,8 @@ null-campus/
     turso.py         copies a Turso database into a SQLite file, with a token that can only read
   buildings/
     first-light/     its graph file
-  templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel
+  templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel;
+                   campus.sh and campus.pin, which pin null-campus in a campus's own repository
   window/          the keeper's window (Svelte), built into window/dist
   serve.py         starts a hotel, an exchange, a workshop, an office or a guild
   colony.py        runs several together, starts again one that stops, and makes the daily backup
