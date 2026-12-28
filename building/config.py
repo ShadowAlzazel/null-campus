@@ -18,6 +18,7 @@ KEYS = {
     ("colony", "data"): "NULLCOLONY_DATA",
     ("colony", "listen"): "NULLCOLONY_LISTEN",
     ("colony", "assume_p_eq_np"): "NULLCOLONY_ASSUME_P_EQ_NP",
+    ("colony", "trust_proxy"): "NULLCOLONY_TRUST_PROXY",
     ("backup", "folder"): "NULLCOLONY_BACKUP_FOLDER",
     ("backup", "keep"): "NULLCOLONY_BACKUP_KEEP",
     ("register", "url"): "REGISTER_URL",

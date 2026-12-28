@@ -1,16 +1,25 @@
+# The full check, for main only: a pull request into main, and main itself. Not on dev: run scripts/check.sh there.
+# By hand on any branch: Actions, Check, Run workflow.
 name: Check
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         python-version: ["3.10", "3.13"]
@@ -24,6 +33,7 @@ jobs:
 
   window:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4

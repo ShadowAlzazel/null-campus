@@ -70,6 +70,7 @@ A hotel's map is a graph file: rooms, and the seconds it takes to walk between t
 | Setting | What it does |
 | --- | --- |
 | `NULLCOLONY_DATA` | The folder for everything the building keeps. Default: `kept/`, beside the code. |
+| `NULLCOLONY_TRUST_PROXY` | Whose word to take for a visitor's address. `loopback` for a proxy on the same machine, such as Caddy; otherwise the proxy's address. Unset, everyone who comes through a proxy counts as one visitor, and guests without a NUMEN share `HOTEL_SEATS_PER_ADDRESS` seats. In `colony.toml`: `trust_proxy` under `[colony]`. |
 | `HOTEL_NAME`, `HOTEL_PORT` | Its name, the first time it starts, and its port. |
 | `HOTEL_PUBLIC_URL` | Its public HTTPS address. With one, it is listed on nullcolony.net. |
 | `HOTEL_LISTED=0` | Checks in, but stays out of the directory. |
@@ -82,6 +83,6 @@ An exchange reads `EXCHANGE_`, a workshop `WORKSHOP_` and an office `OFFICE_` in
 
 ## Work on it
 
-`pip install ruff`, then `scripts/check.sh` runs the lint and the tests. Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
+`pip install ruff`, then `scripts/check.sh` runs the lint and the tests. GitHub runs them only for `main` and pull requests into it. Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
 
 The license is in [LICENSE.md](LICENSE.md).
