@@ -1,10 +1,13 @@
-"""The office's state. Sealed until the keeper opens the gate; then a badge is the only way in.
+"""The office's state. Sealed until the keeper opens the gate; then a Campus Key, or a NUMEN pass from an
+account the keeper let in, is the only way in.
 
 Sealed, the office holds nothing in memory: no key, no badges, no data. Opening the gate makes
 the key from the passphrase and reads the vault. Sealing drops all of it again.
 
-A badge is a long random secret. The office keeps only its SHA-256, so the vault cannot hand
-a badge out. A badge carries its holder's name, and that name is the only one they have here.
+A Campus Key (in the code, a badge) is a long random secret, made only on the office's own machine.
+The office keeps only its SHA-256, so the vault cannot hand one out. It carries its holder's name, and
+that name is the only one they have here. A badge linked to a NUMEN account also takes that account's
+pass, for as long as the pass lasts.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from building import data
 from kinds.office import github, vault, work
 
 NAME_RULE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._'-]{0,31}")
+NUMEN_RULE = re.compile(r"n_[A-Za-z0-9]{4,64}")
 
 
 class OfficeError(Exception):
@@ -154,6 +158,15 @@ class Office:
                     return self._shown(badge_id, held)
         return None
 
+    def member(self, numen: str) -> dict | None:
+        """The badge a NUMEN account is linked to, if it is current."""
+        with self._lock:
+            for badge_id, held in self._open_data()["badges"].items():
+                if held.get("accounts", {}).get("numen") == numen and not held.get("revoked"):
+                    held["seen"] = now()
+                    return self._shown(badge_id, held)
+        return None
+
     def act(self, rule, *args, **kwargs):
         """Run one of the work rules on the open office, then save it, encrypted."""
         with self._lock:
@@ -180,3 +193,28 @@ class Office:
             if held.get(key):
                 shown[key] = held[key]
         return shown
+
+
+def link_numen(payload: dict, badge_id: str, account) -> dict:
+    """Let a NUMEN account in as this badge's holder, with its pass. One account, one badge."""
+    account = str(account or "").strip()
+    if not NUMEN_RULE.fullmatch(account):
+        raise work.WorkError("A NUMEN account is its id, such as n_33b8394034df.")
+    held = payload["badges"].get(badge_id)
+    if held is None:
+        raise work.WorkError("No badge by that id.", 404)
+    for other_id, other in payload["badges"].items():
+        if other_id != badge_id and other.get("accounts", {}).get("numen") == account:
+            raise work.WorkError(f"That account is already let in as {other['name']}.", 409)
+    held.setdefault("accounts", {})["numen"] = account
+    work.record(payload, None, f"let {held['name']} in with a NUMEN pass")
+    return held
+
+
+def unlink_numen(payload: dict, badge_id: str) -> dict:
+    held = payload["badges"].get(badge_id)
+    if held is None:
+        raise work.WorkError("No badge by that id.", 404)
+    if held.get("accounts", {}).pop("numen", None):
+        work.record(payload, None, f"stopped {held['name']}'s NUMEN pass")
+    return held

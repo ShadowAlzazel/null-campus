@@ -13,13 +13,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from kinds.office import github, vault, work
+from kinds.office import github, keep, vault, work
 from kinds.office.building import OFFICE
 from kinds.office.http import _keeper_view, handler_for
 from kinds.office.network import handle
 from kinds.office.store import Office, OfficeError
 from tests import test_listen
 from tests.test_doors import refusal
+from tests.test_passes import NOW, PUBLIC, signed
 
 PASSPHRASE = "lamps low, silver down"
 
@@ -122,6 +123,28 @@ class OfficeDoorsTest(unittest.TestCase):
         status, _, _ = self.ask("POST", "/hooks/github", {"zen": "x"}, **{"X-GitHub-Event": "ping"})
         self.assertEqual(status, 503)
         self.assertIn("closed", reply["error"])
+
+    def test_a_pass_lets_in_only_an_account_the_keeper_let_in_and_only_while_it_lasts(self):
+        with mock.patch.dict(os.environ, {"NUMEN_PUBLIC": PUBLIC, "REGISTER_URL": "none"}):
+            keeper = self.ask("POST", "/api/gate", {"passphrase": PASSPHRASE})[1]["keeper"]
+            badge = self.ask("POST", "/api/badges", {"name": "Alo"}, **{"X-Office-Keeper": keeper})[1]["badge"]
+            here = OFFICE.identity()["id"]
+            with mock.patch("time.time", return_value=NOW + 10):
+                self.assertEqual(self.rpc("initialize", signed(place=here))[0], 401)
+                linked = {"service": "numen", "account": "n_1234"}
+                self.ask("POST", f"/api/badges/{badge['id']}/accounts", linked, **{"X-Office-Keeper": keeper})
+                status, reply, _ = self.rpc("tools/call", signed(place=here, numen="n_1234"), {"name": "whoami", "arguments": {}})
+                self.assertEqual(status, 200)
+                self.assertIn("Alo", reply["result"]["content"][0]["text"])
+                self.assertEqual(self.rpc("initialize", signed(place=here, numen="n_5678"))[0], 401)
+                self.assertEqual(self.rpc("initialize", signed(place=here, numen="n_1234", expires=NOW))[0], 401)
+
+    def test_a_campus_key_is_made_from_a_shell_on_the_office_machine(self):
+        self.ask("POST", "/api/gate", {"passphrase": PASSPHRASE})
+        with mock.patch.dict(os.environ, {"OFFICE_PORT": str(self.port)}), mock.patch("builtins.print"):
+            self.assertEqual(keep.main(["key", "Kumi"], passphrase=lambda _prompt: PASSPHRASE), 0)
+            self.assertEqual(keep.main(["key", "Kumo"], passphrase=lambda _prompt: "the wrong passphrase"), 1)
+        self.assertEqual([badge["name"] for badge in self.office.badges()], ["Kumi"])
 
     def test_the_gate_answers_only_this_machine(self):
         refused = [
