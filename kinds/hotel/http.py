@@ -234,9 +234,10 @@ class Handler(BodyHandler):
             if parts == signin.DOOR and self._sent_to_sign_in(None):
                 return
             if parts in (["mcp"], signin.DOOR):
-                # The guest walks out. Their hotel ID is kept for when they come back.
-                session = self.headers.get("Mcp-Session-Id") or self._hotel_id()
-                if session:
+                # The guest walks out, and their hotel ID is kept. But some apps close the connection after every
+                # call: a guest sure to come back as themselves keeps their seat, until they go quiet.
+                session = self.headers.get("Mcp-Session-Id")
+                if session and not self._hotel_id() and not STORE.account_of(session):
                     STORE.leave(session)
                 self._send(204, b"", "text/plain")
                 return

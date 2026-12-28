@@ -520,7 +520,8 @@ def handle_hotel(
         params = {}
     arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
 
-    offered = [str(item).strip() for item in (session_id, presented, arguments.get("id")) if item]
+    # What the guest says outranks what their app sends: an app that connects anew each call brings a new session.
+    offered = [str(item).strip() for item in (arguments.get("id"), presented, session_id) if item]
     offered = [item for item in offered if HOTEL_ID.fullmatch(item)]
     arrived = False
     if guest:
@@ -536,7 +537,7 @@ def handle_hotel(
             req_id, method, -32002, "That hotel ID belongs to a NUMEN account. Show its pass: Authorization: Bearer ncp1..."
         ), None
     store.sweep()
-    session_id = next((item for item in offered if store.locate(item) or store.walking(item)), offered[0] if offered else None)
+    session_id = next((item for item in offered if store.known(item)), offered[0] if offered else None)
     if method != "initialize":
         store.touch(session_id, address)
 
@@ -584,6 +585,8 @@ def handle_hotel(
             else:
                 result = verbs.go(store, session_id, here, walking, arguments, _instructions)
                 text = result["said"]
+                if not guest and store.find_room(str(arguments["room"])).id != store.lobby_id():
+                    text += f" Your hotel ID is {session_id}. If a later call finds you back in the lobby, pass it as id."
         except Refused as exc:
             return refused(req_id, str(exc)), None
         response = _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result})

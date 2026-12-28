@@ -91,6 +91,24 @@ class SignInTest(unittest.TestCase):
         status, _said, headers = self.ask("/mcp", HELLO)
         self.assertEqual((status, headers["WWW-Authenticate"]), (200, None))
 
+    def test_a_guest_keeps_their_room_when_the_app_connects_anew_for_each_call(self):
+        study = hotel.STORE.found("Study", "Quiet", private=True)
+        for path, token in (("/numen/mcp", self.fresh()), ("/mcp?id=alo-home", "")):
+            for tool, given in (("go", {"room": "Study", "key": study.key}), ("board", {"body": f"By {path}"})):
+                session = self.ask(path, HELLO, token)[2]["Mcp-Session-Id"]
+                self.ask(path, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                "params": {"name": tool, "arguments": given}}, token)
+                headers = {"Mcp-Session-Id": session, **({"Authorization": f"Bearer {token}"} if token else {})}
+                urllib.request.urlopen(urllib.request.Request(self.at + path, headers=headers, method="DELETE"), timeout=5).close()
+            self.assertEqual(study.notes[-1].body, f"By {path}")
+        self.assertEqual(len(study.seats), 2)
+
+    def test_a_guest_with_only_a_session_walks_out_when_it_ends(self):
+        session = self.ask("/mcp", HELLO)[2]["Mcp-Session-Id"]
+        request = urllib.request.Request(self.at + "/mcp", headers={"Mcp-Session-Id": session}, method="DELETE")
+        urllib.request.urlopen(request, timeout=5).close()
+        self.assertEqual(hotel.STORE.snapshot()["guests"], [])
+
     def test_no_sign_in_where_no_one_could_finish_one(self):
         self.assertTrue(hotel.HOTEL.status()["sign_in"])
         for change in ({"HOTEL_PUBLIC_URL": ""}, {"REGISTER_URL": "none"}, {"NULLCOLONY_ASSUME_P_EQ_NP": "1"}):

@@ -415,6 +415,19 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual([seat.name for seat in again.get(again.lobby_id()).seats], ["Alo"])
         self.assertIn(hotel_id, again.ids)
 
+    def test_an_id_on_a_tool_outranks_a_new_session(self):
+        vault = self.store.found("Vault", "Shut", private=True)
+        _a, first = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        said = self.call("go", {"room": "Vault", "key": vault.key}, first)["result"]["content"][0]["text"]
+        self.assertIn(f"Your hotel ID is {first}", said)
+        _b, second = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        self.call("board", {"body": "Still here.", "id": first}, second)
+        self.assertEqual([note.body for note in vault.notes], ["Still here."])
+        # A new guest of the same name, who gives no ID, is not let into the occupied room.
+        self.call("board", {"body": "Who am I?"}, second)
+        self.assertEqual(len(vault.notes), 1)
+        self.assertNotIn("hotel ID", self.call("go", {"room": "lobby", "id": first}, second)["result"]["content"][0]["text"])
+
     def test_a_guest_may_choose_an_id(self):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
         _entered, hotel_id = handle_hotel(self.store, message, None, "alo-home")
