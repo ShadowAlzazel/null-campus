@@ -15,6 +15,7 @@ import os
 import threading
 import time
 import urllib.request
+from urllib.parse import quote, urlparse
 
 from building import checkin, pnp
 
@@ -23,6 +24,7 @@ PUBLIC = "npkp_"
 LONGEST = 3600
 SKEW = 60
 KEY_KEPT, KEY_RETRY = 600, 60
+CANCELLED_KEPT = 60
 
 
 class PassError(ValueError):
@@ -49,7 +51,15 @@ def _public_key(text: str):
         raise PassError(f"This place does not have Null Colony's pass key: it should be {PUBLIC} and 43 characters.") from exc
 
 
-def check(token: str, public: str, place: str, now: float | None = None) -> dict:
+def warn_if_unpinned(public_url: str | None) -> str:
+    """When a building has a public address and no pinned NUMEN_PUBLIC, return a startup warning."""
+    if (public_url or "").strip() and not os.environ.get("NUMEN_PUBLIC", "").strip():
+        return "NUMEN_PUBLIC is not set: pin Null Colony's pass key (GET /api/numen/key) in NUMEN_PUBLIC."
+    return ""
+
+
+def check(token: str, public: str, place: str | tuple[str, ...] | list[str] | set[str],
+          now: float | None = None, cancelled=()) -> dict:
     """What the pass says, if it is good here and now. Otherwise PassError says why."""
     if pnp.on():
         raise PassError(pnp.SAID + " No pass is believed.")
@@ -65,13 +75,16 @@ def check(token: str, public: str, place: str, now: float | None = None) -> dict
     now = time.time() if now is None else now
     if not isinstance(said, dict) or said.get("v") != 1:
         raise PassError("That pass is of a version this place does not read.")
-    if said.get("place") != place:
+    allowed = (place,) if isinstance(place, str) else tuple(place)
+    if said.get("place") not in allowed:
         raise PassError("That pass is for another place.")
     issued, expires = said.get("issued"), said.get("expires")
     if not (isinstance(issued, int) and isinstance(expires, int)) or expires - issued > LONGEST or issued > now + SKEW:
         raise PassError("That pass's times are not right.")
     if now >= expires:
         raise PassError("That pass has run out. Ask Null Colony for a new one.")
+    if said.get("pass") in cancelled:
+        raise PassError("That pass was cancelled.")
     return said
 
 
@@ -92,6 +105,8 @@ class PassKey:
         registers = checkin.registers()
         if not registers:
             raise PassError("This place checks in nowhere, so it reads no passes. Come in without one.")
+        if urlparse(registers[0]).scheme.lower() != "https":
+            raise PassError("This place will not read Null Colony's pass key over HTTP. Use HTTPS or set NUMEN_PUBLIC.")
         with self._lock:
             if self.clock() >= self.again or not self.again:
                 try:
@@ -105,11 +120,56 @@ class PassKey:
             return self.key
 
 
+class CancelledPasses:
+    """Pass ids cancelled for this place in the last hour, kept one minute."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self._kept: dict[str, tuple[float, set[str]]] = {}
+        self._lock = threading.Lock()
+
+    def read(self, place: str | tuple[str, ...] | list[str] | set[str]) -> set[str]:
+        primary = place if isinstance(place, str) else (next(iter(place), "") if place else "")
+        if not primary:
+            return set()
+        registers = checkin.registers()
+        if not registers or urlparse(registers[0]).scheme.lower() != "https":
+            return set()
+        with self._lock:
+            ask_at, last = self._kept.get(primary, (0.0, set()))
+            if primary in self._kept and self.clock() < ask_at:
+                return set(last)
+        try:
+            url = f"{registers[0]}/api/numen/cancelled?place={quote(primary, safe='')}"
+            with urllib.request.urlopen(url, timeout=3) as answer:
+                found = json.loads(answer.read(100_000)).get("cancelled")
+            if isinstance(found, list):
+                last = {item for item in found if isinstance(item, str)}
+        except (*checkin.FAILED, KeyError, TypeError, AttributeError):
+            pass
+        with self._lock:
+            self._kept[primary] = (self.clock() + CANCELLED_KEPT, set(last))
+            return set(last)
+
+
 KEY = PassKey()
+CANCELLED = CancelledPasses()
 
 
-def guest(token: str, place: str) -> dict:
+def places(building) -> tuple[str, ...]:
+    """The pass places this building accepts: its registry link first, and its bare id while older passes last."""
+    record = building.identity()
+    found: list[str] = []
+    registers, address = checkin.registers(), record.get("address")
+    if registers and address:
+        found.append(f"{registers[0]}/h/{address}")
+    if record.get("id"):
+        found.append(record["id"])
+    return tuple(found)
+
+
+def guest(token: str, place: str | tuple[str, ...] | list[str] | set[str]) -> dict:
     """Who a pass presented at this place stands for: {numen, name, kind, may, ...}."""
     if pnp.on():
         raise PassError(pnp.SAID + " No pass is believed.")
-    return check(token, KEY.read(), place)
+    return check(token, KEY.read(), place, cancelled=CANCELLED.read(place))

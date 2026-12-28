@@ -166,12 +166,12 @@ class Handler(BodyHandler):
         if auth and reviewer is None:
             self._json(401, {"error": "That badge is not a reviewer's here."})
             return
-        address = relay.visitor(self, self.building.identity().get("relay"))
         try:
             body = self._body()
         except ExchangeError as exc:
             self._json(exc.status, {"error": str(exc)})
             return
+        address = relay.visitor(self, self.building.identity().get("relay"), body=self.raw_body())
         session = self.headers.get("Mcp-Session-Id")
         name = self.building.identity()["name"]
         if isinstance(body, list):

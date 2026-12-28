@@ -19,7 +19,7 @@ class Exchange(Building):
     default_name = "The Exchange"
     default_port = 9014
     id_prefix = "x"
-    keeper_bytes = 12
+    keeper_bytes = 32
     keeper_min = 16
 
     def __init__(self) -> None:

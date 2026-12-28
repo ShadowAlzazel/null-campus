@@ -12,7 +12,7 @@ null-campus/
     base.py          Building: settings, identity, open, check in, listen
     profile.py       the profile trait: who runs it, and where their work is
     checkin.py       checks in with Null Colony's registry
-    relay.py         believes a visitor's address only when the registry signed it
+    relay.py         believes a visitor's address only when the registry signed the request (with body hash and one-time nonce) or a trusted proxy (NULLCOLONY_TRUST_PROXY / NULLCOLONY_CLIENT_HEADER) named it
     passes.py        checks a guest's NUMEN pass; Null Colony makes them
     signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key
@@ -117,9 +117,9 @@ A connector is one file in `connectors/`. It proves an event came from its servi
 
 ## A guest with a pass
 
-`building/passes.py` checks the signature, the place and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
+`building/passes.py` checks the signature, the place (its registry link `https://nullcolony.net/h/<address>`, keeping its bare id readable while older passes last) and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
 
-Only hotels read passes. A pass cannot be cancelled early: it runs out within the hour.
+Only hotels read passes. Cancelled pass ids are read from `/api/numen/cancelled?place=` each minute and refused. A building with a public address warns at start if `NUMEN_PUBLIC` is not pinned, and plain HTTP registers are never used for the pass key.
 
 ## Apps that sign in
 

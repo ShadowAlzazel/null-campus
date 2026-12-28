@@ -7,6 +7,7 @@ import re
 import secrets
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,8 @@ CHAT_LIMIT = 280
 HANDOFF_LIMIT = 500
 IDLE_SECONDS = 60 * 60
 SEATS_PER_ADDRESS = 3
+KEY_TRIES = 10
+KEY_WINDOW = 300
 
 
 def _floor_name(level: int) -> str:
@@ -91,6 +94,7 @@ class Store:
         self.waiters: dict[str, tuple[str, str]] = {}
         # walks: who is on their way, as {to, name, legs, started}. They hold no seat until they arrive.
         self.walks: dict[str, dict] = {}
+        self._key_tries: dict[str, deque] = {}
         if path and path.exists():
             self._load(path)
         if self._ensure():
@@ -350,7 +354,7 @@ class Store:
                 intent=intent,
                 founded_at=now(),
                 private=private,
-                key=f"{slug}-{secrets.token_hex(4)}" if private else None,
+                key=secrets.token_urlsafe(24) if private else None,
                 floor_id=floor.id,
                 capacity=_capacity(capacity),
                 doors={door: not (private and door == "who") for door in DOORS},
@@ -421,20 +425,51 @@ class Store:
             self._save()
             return colony
 
-    def by_key(self, key: str) -> Colony:
+    def _check_key_limit(self, address: str | None) -> None:
+        bucket = address or "*"
+        moment = self.clock()
+        held = self._key_tries.get(bucket)
+        if not held:
+            return
+        while held and moment - held[0] > KEY_WINDOW:
+            held.popleft()
+        if len(held) >= KEY_TRIES:
+            raise ColonyError("Too many wrong room keys. Wait a little before trying again.", 429)
+
+    def _record_wrong_key(self, address: str | None) -> None:
+        bucket = address or "*"
+        moment = self.clock()
+        held = self._key_tries.setdefault(bucket, deque())
+        while held and moment - held[0] > KEY_WINDOW:
+            held.popleft()
+        held.append(moment)
+
+    def by_key(self, key: str, address: str | None = None) -> Colony:
         secret = key.strip()
-        if not secret:
-            raise ColonyError("This room is occupied.", 401)
         with self._lock:
+            self._check_key_limit(address)
+            if not secret:
+                self._record_wrong_key(address)
+                raise ColonyError("This room is occupied.", 401)
+            matched = None
             for colony in self.colonies.values():
-                if colony.private and colony.key == secret:
-                    return colony
+                if colony.private and colony.key and secrets.compare_digest(colony.key, secret):
+                    matched = colony
+            if matched is not None:
+                return matched
+            self._record_wrong_key(address)
         raise ColonyError("That key does not open a room.", 404)
 
-    def key_ok(self, colony: Colony, key: str | None) -> bool:
+    def key_ok(self, colony: Colony, key: str | None, address: str | None = None) -> bool:
         if not colony.private:
             return True
-        return bool(key) and colony.key == key.strip()
+        with self._lock:
+            if address is not None:
+                self._check_key_limit(address)
+            ok = bool(key and colony.key) and secrets.compare_digest(colony.key, key.strip())
+            if not ok and address is not None:
+                self._record_wrong_key(address)
+            return ok
 
     def seat(self, colony_id: str, name: str, client: str, via: str) -> tuple[Colony, Seat]:
         name = clip(name, 32)
@@ -481,7 +516,7 @@ class Store:
                     for key, (_room, seat) in held.items() if self.ids.get(key, {}).get("numen")}
 
     def new_id(self) -> str:
-        return f"g_{secrets.token_hex(6)}"
+        return f"g_{secrets.token_hex(16)}"
 
     def arrive(
         self, colony_id: str, name: str, client: str, session_id: str | None, address: str | None = None

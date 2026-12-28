@@ -411,6 +411,20 @@ class DoorsTest(unittest.TestCase):
             status, _, _ = self.ask("POST", "/mcp", hello, **{"X-Forwarded-For": "203.0.113.9"})
             self.assertEqual(status, 200)
 
+    def test_new_exchange_ids_have_128_bits_and_unknown_offered_ids_are_replaced(self):
+        minted = self.exchange.enter(None, "Alo")
+        self.assertRegex(minted, r"^x_[0-9a-f]{32}$")
+        # Returning with a known id keeps it, including an older 12-hex id on disk.
+        self.assertEqual(self.exchange.enter(minted, "Alo"), minted)
+        self.exchange.ids["x_deadbeef1234"] = {"name": "Legacy", "since": 0.0, "seen": 0.0}
+        self.assertEqual(self.exchange.enter("x_deadbeef1234", "Legacy"), "x_deadbeef1234")
+        # Offering an invented id mints a fresh 128-bit one instead of taking it.
+        replaced = self.exchange.enter("custom-weak", "Stranger")
+        self.assertNotEqual(replaced, "custom-weak")
+        self.assertRegex(replaced, r"^x_[0-9a-f]{32}$")
+        # New keeper keys are 32 random bytes (64 hex chars).
+        self.assertEqual(len(EXCHANGE.fresh({})["keeper"]), 64)
+
     def test_a_refused_keeper_is_answered_once(self):
         raw = (b"GET /api/keeper/state HTTP/1.1\r\nHost: localhost\r\n\r\n"
                b"GET /nowhere HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")

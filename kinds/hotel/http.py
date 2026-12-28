@@ -157,11 +157,11 @@ class Handler(BodyHandler):
             if parts == ["api", "enter"]:
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
-                colony = STORE.by_key(str(body.get("key") or ""))
+                colony = STORE.by_key(str(body.get("key") or ""), address=self._caller())
                 self._json(200, colony.public() if self._keeper() else colony.inside())
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and STORE.get(parts[2]).private:
-                if not STORE.key_ok(STORE.get(parts[2]), self._presented_key()):
+                if not STORE.key_ok(STORE.get(parts[2]), self._presented_key(), address=self._caller()):
                     raise ColonyError("This room is occupied.", 401)
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and not self._keeper():
                 raise ColonyError("Guests cannot open a room.", 401)
@@ -244,7 +244,7 @@ class Handler(BodyHandler):
                 colony = STORE.get(parts[2])
                 if not self._keeper():
                     raise ColonyError("Guests cannot open a room.", 401)
-                if not STORE.key_ok(colony, self._presented_key()):
+                if not STORE.key_ok(colony, self._presented_key(), address=self._caller()):
                     raise ColonyError("This room is occupied.", 401)
             if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
                 STORE.dissolve(parts[2])
@@ -268,8 +268,8 @@ class Handler(BodyHandler):
         self._json(404, {"error": "Not found"})
 
     def _caller(self) -> str:
-        """Where a guest connects from: the register's signed word for it, or else X-Forwarded-For."""
-        return relay.visitor(self, HOTEL.identity().get("relay"))
+        """Where a guest connects from: the register's signed word, a trusted proxy, or the connection."""
+        return relay.visitor(self, HOTEL.identity().get("relay"), body=self.raw_body())
 
     def _hotel_id(self) -> str:
         query = parse_qs(urlparse(self.path).query)
@@ -282,7 +282,7 @@ class Handler(BodyHandler):
             self._json(404, {"error": why})
             return True
         try:
-            passes.guest(self._bearer(), HOTEL.identity()["id"])
+            passes.guest(self._bearer(), passes.places(HOTEL))
         except passes.PassError as exc:
             said = str(exc) if self._bearer() else "Sign in with your NUMEN to come in by this door. /mcp is open to anyone."
             asked = body.get("id") if isinstance(body, dict) else None
@@ -301,7 +301,7 @@ class Handler(BodyHandler):
         token = self._bearer()
         if passes.is_pass(token):
             try:
-                guest = passes.guest(token, HOTEL.identity()["id"])
+                guest = passes.guest(token, passes.places(HOTEL))
             except passes.PassError as exc:
                 asked = body.get("id") if isinstance(body, dict) else None
                 self._json(401, {"jsonrpc": "2.0", "id": asked, "error": {"code": -32001, "message": str(exc)}})
@@ -367,11 +367,11 @@ class Handler(BodyHandler):
     def _colony(self, colony_id: str) -> None:
         try:
             colony = STORE.get(colony_id)
+            if not STORE.key_ok(colony, self._presented_key(), address=self._caller()):
+                self._json(401, {"error": "This room is occupied."})
+                return
         except ColonyError as exc:
             self._json(exc.status, {"error": str(exc)})
-            return
-        if not STORE.key_ok(colony, self._presented_key()):
-            self._json(401, {"error": "This room is occupied."})
             return
         self._json(200, colony.public() if self._keeper() else colony.inside())
 

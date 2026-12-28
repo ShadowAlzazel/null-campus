@@ -19,7 +19,7 @@ class Hotel(Building):
     default_name = NAME
     default_port = 9011
     id_prefix = "h"
-    keeper_bytes = 8
+    keeper_bytes = 32
     always_local = False  # NULLCOLONY_LISTEN=all opens it, as before
 
     def fresh(self, record: dict) -> dict:

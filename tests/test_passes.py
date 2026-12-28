@@ -63,6 +63,25 @@ class CheckTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NULLCOLONY_ASSUME_P_EQ_NP": "1"}):
             self.assertIn("No pass is believed", self.refused(signed()))
 
+    def test_a_pass_for_one_buildings_link_is_refused_at_another_with_the_same_id(self):
+        class FakeBuilding:
+            def __init__(self, address):
+                self._address = address
+
+            def identity(self):
+                return {"id": "h_same", "address": self._address}
+
+        with mock.patch.dict(os.environ, {"REGISTER_URL": "https://nullcolony.net"}):
+            first_places = passes.places(FakeBuilding("first-light"))
+            other_places = passes.places(FakeBuilding("second-light"))
+        self.assertEqual(first_places, ("https://nullcolony.net/h/first-light", "h_same"))
+        token = signed(place="https://nullcolony.net/h/first-light")
+        self.assertEqual(passes.check(token, PUBLIC, first_places, NOW + 10)["name"], "Alo")
+        with self.assertRaisesRegex(passes.PassError, "another place"):
+            passes.check(token, PUBLIC, other_places, NOW + 10)
+        legacy = signed(place="h_same")
+        self.assertEqual(passes.check(legacy, PUBLIC, first_places, NOW + 10)["name"], "Alo")
+
 
 class PassKeyTest(unittest.TestCase):
     def setUp(self):
@@ -112,6 +131,54 @@ class PassKeyTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"REGISTER_URL": "none"}), self.assertRaises(passes.PassError):
             self.key.read()
         self.assertEqual(self.asked, [])
+
+    def test_an_http_register_is_not_used_for_the_pass_key(self):
+        with mock.patch.dict(os.environ, {"REGISTER_URL": "http://one.example", "NUMEN_PUBLIC": ""}):
+            with self.assertRaisesRegex(passes.PassError, "HTTP"):
+                self.key.read()
+        self.assertEqual(self.asked, [])
+
+    def test_cancelled_passes_are_read_each_minute_and_refused(self):
+        cancelled = passes.CancelledPasses(clock=lambda: self.now)
+        self.answer = {"cancelled": ["p_1"]}
+        found = cancelled.read(("https://one.example/h/first-light", "h_here"))
+        self.assertEqual(found, {"p_1"})
+        self.assertEqual(len(self.asked), 1)
+        self.assertIn("/api/numen/cancelled?place=https%3A%2F%2Fone.example%2Fh%2Ffirst-light", self.asked[0])
+        with self.assertRaisesRegex(passes.PassError, "cancelled"):
+            passes.check(signed(), PUBLIC, "h_here", NOW + 10, cancelled=found)
+        # Cached for a minute, then re-read.
+        self.answer = {"cancelled": []}
+        self.assertEqual(cancelled.read(("https://one.example/h/first-light", "h_here")), {"p_1"})
+        self.now += passes.CANCELLED_KEPT
+        self.assertEqual(cancelled.read(("https://one.example/h/first-light", "h_here")), set())
+        self.assertEqual(len(self.asked), 2)
+
+    def test_public_building_warns_at_start_when_numen_public_is_missing(self):
+        import io
+        from contextlib import redirect_stdout
+
+        from building.base import Building
+
+        class PublicBuilding(Building):
+            kind = "hotel"
+
+            def opened(self, port):
+                return object
+
+        buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"HOTEL_PUBLIC_URL": "https://home.example/b/hotel", "NUMEN_PUBLIC": ""}),
+            mock.patch("building.base.keep_log"),
+            mock.patch.object(PublicBuilding, "check_in"),
+            mock.patch("building.base.listen"),
+            redirect_stdout(buf),
+        ):
+            PublicBuilding().run(9011)
+        self.assertIn("NUMEN_PUBLIC", buf.getvalue())
+        self.assertEqual(passes.warn_if_unpinned(""), "")
+        with mock.patch.dict(os.environ, {"NUMEN_PUBLIC": PUBLIC}):
+            self.assertEqual(passes.warn_if_unpinned("https://home.example/b/hotel"), "")
 
 
 class HotelTest(unittest.TestCase):

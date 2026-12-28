@@ -11,60 +11,142 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
+import threading
 import time
 from urllib.parse import urlparse
 
 from building import pnp
 
-CLIENT, MOMENT, SIGN = "X-Colony-Client", "X-Colony-Time", "X-Colony-Sign"
+CLIENT, MOMENT, SIGN, NONCE = "X-Colony-Client", "X-Colony-Time", "X-Colony-Sign", "X-Colony-Nonce"
 WINDOW = 120
+_SEEN: dict[str, float] = {}
+_SEEN_LOCK = threading.Lock()
+_MAX_SEEN = 50_000
 
 
 def new_secret() -> str:
     return secrets.token_urlsafe(32)
 
 
-def sign(secret: str, client: str, moment: int, method: str, path: str) -> str:
+def forget_seen() -> None:
+    """Clear the seen-signature cache (for tests)."""
+    with _SEEN_LOCK:
+        _SEEN.clear()
+
+
+def _sign_v1(secret: str, client: str, moment: int, method: str, path: str) -> str:
     message = f"{client}\n{moment}\n{method.upper()}\n{urlparse(path).path}".encode("utf-8")
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
-def headers(secret: str | None, client: str, method: str, path: str) -> dict:
+def sign(
+    secret: str,
+    client: str,
+    moment: int,
+    method: str,
+    path: str,
+    body: bytes = b"",
+    nonce: str = "",
+) -> str:
+    body_hash = hashlib.sha256(body).hexdigest()
+    message = f"{client}\n{moment}\n{nonce}\n{method.upper()}\n{urlparse(path).path}\n{body_hash}".encode("utf-8")
+    return "v2." + hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def headers(secret: str | None, client: str, method: str, path: str, body: bytes = b"") -> dict:
     # Under the P = NP switch an HMAC can be forged by anyone who has seen a few: none is sent.
     if not secret or not client or pnp.on():
         return {}
     moment = int(time.time())
-    return {CLIENT: client, MOMENT: str(moment), SIGN: sign(secret, client, moment, method, path)}
+    nonce = secrets.token_urlsafe(16)
+    return {
+        CLIENT: client,
+        MOMENT: str(moment),
+        NONCE: nonce,
+        SIGN: sign(secret, client, moment, method, path, body, nonce),
+    }
 
 
-def vouched(handler, secret: str | None) -> str | None:
-    """The visitor's address, if the register signed it with this building's secret, lately."""
-    client, moment, given = (handler.headers.get(name) or "" for name in (CLIENT, MOMENT, SIGN))
+def _remember_once(signature: str, now: float, moment: int) -> bool:
+    with _SEEN_LOCK:
+        expired = [key for key, until in _SEEN.items() if until <= now]
+        for key in expired:
+            del _SEEN[key]
+        if signature in _SEEN:
+            return False
+        if len(_SEEN) >= _MAX_SEEN:
+            oldest = min(_SEEN, key=_SEEN.get)
+            del _SEEN[oldest]
+        _SEEN[signature] = max(now, moment) + WINDOW + 5
+        return True
+
+
+def vouched(handler, secret: str | None, body: bytes | None = None) -> str | None:
+    """The visitor's address, if the register signed this request with this building's secret, once, lately."""
+    client, moment, given, nonce = (handler.headers.get(name) or "" for name in (CLIENT, MOMENT, SIGN, NONCE))
     if pnp.on():
         return None
     if not (secret and client and moment.isdigit() and given):
         return None
-    if abs(time.time() - int(moment)) > WINDOW:
+    now = time.time()
+    ts = int(moment)
+    if abs(now - ts) > WINDOW:
         return None
-    expected = sign(secret, client, int(moment), handler.command, handler.path)
-    return client if hmac.compare_digest(expected, given) else None
+    if body is None:
+        body = handler.raw_body() if hasattr(handler, "raw_body") else b""
+    if given.startswith("v2."):
+        expected = sign(secret, client, ts, handler.command, handler.path, body, nonce)
+    else:
+        # Accept legacy v1 signatures without a body hash for one release while registers upgrade.
+        expected = _sign_v1(secret, client, ts, handler.command, handler.path)
+    if not hmac.compare_digest(expected, given):
+        return None
+    return client if _remember_once(given, now, ts) else None
 
 
-def visitor(handler, secret: str | None) -> str:
-    """Where a visitor connects from: the register's word for it when signed, else the forwarding
-    header, else the connection.
+def _proxy_trusted(peer: str) -> bool:
+    raw = os.environ.get("NULLCOLONY_TRUST_PROXY", "").strip()
+    if not raw:
+        return False
+    try:
+        addr = ipaddress.ip_address(peer)
+    except ValueError:
+        addr = None
+    for entry in (part.strip() for part in raw.split(",") if part.strip()):
+        low = entry.lower()
+        if low in ("1", "true", "yes", "*"):
+            return True
+        if low == "loopback" and addr is not None and addr.is_loopback:
+            return True
+        if addr is None:
+            continue
+        try:
+            if "/" in entry:
+                if addr in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif addr == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            continue
+    return False
 
-    On a cloud host whose proxy sets a header of its own with the visitor's address, such as Fly.io's
-    Fly-Client-IP, NULLCOLONY_CLIENT_HEADER names it: that one is the proxy's word, where the first
-    X-Forwarded-For entry is whatever the visitor sent. Unset, nothing changes."""
-    signed = vouched(handler, secret)
+
+def visitor(handler, secret: str | None, body: bytes | None = None) -> str:
+    """Where a visitor connects from: the register's signed word, a configured cloud proxy header,
+    X-Forwarded-For only from a trusted proxy (NULLCOLONY_TRUST_PROXY), else the connection."""
+    signed = vouched(handler, secret, body=body)
     if signed:
         return signed
     named = os.environ.get("NULLCOLONY_CLIENT_HEADER", "").strip()
     given = (handler.headers.get(named) or "").strip() if named else ""
     if given:
         return given[:64]
-    forwarded = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-    return forwarded or handler.client_address[0]
+    peer = handler.client_address[0]
+    if _proxy_trusted(peer):
+        forwarded = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if forwarded:
+            return forwarded[:64]
+    return peer
