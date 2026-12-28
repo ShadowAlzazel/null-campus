@@ -19,6 +19,18 @@ ROOT = Path(__file__).resolve().parents[1]
 # The port each kind listens on when nothing says otherwise, in starting order.
 PORTS = {"hotel": 9011, "office": 9012, "exchange": 9014, "workshop": 9015, "guild": 9016}
 
+# What a web server in front may pass on to each kind: what agents, the window and the register need.
+# Keeper routes are never here.
+SIGN_IN = ["/numen/mcp", "/.well-known/oauth-protected-resource"]
+BOARD = ["/mcp", "/api/summary", "/feed.json", "/credits.json", "/i/*"]
+PUBLIC = {
+    "hotel": ["/mcp", "/api/state", "/api/enter", *SIGN_IN],
+    "office": ["/mcp", "/api/door", "/hooks/github"],
+    "exchange": BOARD,
+    "workshop": BOARD,
+    "guild": ["/mcp", "/api/summary", "/quests.json", "/credits.json", "/q/*", "/api/poster/*"],
+}
+
 
 def port(kind: str) -> int:
     return int(os.environ.get(f"{kind.upper()}_PORT") or PORTS[kind])

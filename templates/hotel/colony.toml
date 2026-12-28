@@ -1,0 +1,14 @@
+# A hotel. Copy this to colony.toml in null-campus, or into a repository of your own: docs/guides/hotel.md.
+# Settings only, never secrets. Put your own graph.json in the data folder to change the map.
+
+[colony]
+only = ["hotel"]
+data = "kept"                             # beside this file; never commit it
+
+[register]
+url = "https://nullcolony.net"            # "none" to stay unlisted everywhere
+
+[hotel]
+name = "My Hotel"
+# timed_walk = true                       # walking takes the map's seconds: for a space drawn in 3D
+# public_url = "https://example.net/b/hotel"

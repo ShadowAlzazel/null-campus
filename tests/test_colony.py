@@ -44,6 +44,17 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(preflight.PORTS, {building.kind: building.default_port for building in (HOTEL, OFFICE, EXCHANGE, Workshop(), GUILD)})
 
 
+class CaddyTest(unittest.TestCase):
+    def test_the_caddy_site_passes_on_only_public_paths_of_buildings_with_a_public_address(self):
+        public = {"GUILD_PUBLIC_URL": "https://home.example.net/b/guild", "OFFICE_PUBLIC_URL": ""}
+        with mock.patch.dict(os.environ, public):
+            site = colony.caddy(["office", "guild"])
+        self.assertIn("@guild path /b/guild/mcp /b/guild/api/summary", site)
+        self.assertIn("reverse_proxy 127.0.0.1:9016", site)
+        self.assertIn("# office: no public HTTPS address set", site)
+        self.assertNotIn("keeper", site)
+
+
 class RunningTest(unittest.TestCase):
     def test_one_that_keeps_falling_over_waits_longer_each_time(self):
         now = [0.0]

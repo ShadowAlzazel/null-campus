@@ -15,6 +15,7 @@ docker compose down                      stop them; the kept files stay in their
 | --- | --- | --- |
 | `hotel` | 9011 | `HOTEL_NAME`, `HOTEL_PUBLIC_URL` |
 | `office` | 9012 | `OFFICE_NAME`, `OFFICE_PUBLIC_URL` |
+| `guild` | 9016 | `GUILD_NAME`, `GUILD_PUBLIC_URL`, `GUILD_ABOUT`, `GUILD_OWNERS`, `GUILD_LINKS` |
 | `exchange` | 9014 | `EXCHANGE_NAME`, `EXCHANGE_PUBLIC_URL`, `EXCHANGE_KEEPER_PUBLIC` |
 | `workshop` | 9015 | `WORKSHOP_NAME`, `WORKSHOP_PUBLIC_URL`, `WORKSHOP_OWNERS`, `WORKSHOP_ABOUT`, `WORKSHOP_LINKS`, `WORKSHOP_KEEPER_PUBLIC` |
 

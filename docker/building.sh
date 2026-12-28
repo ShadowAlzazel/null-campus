@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start one building in this container: hotel, office, exchange or workshop.
+# Start one building in this container: hotel, office, guild, exchange or workshop.
 set -eu
 
 # Started as root only to give /data to the building's own user: a cloud volume is mounted owned by
@@ -13,8 +13,8 @@ cd /colony
 kind="${1:-hotel}"
 [ "$#" -gt 0 ] && shift
 case "$kind" in
-  hotel|office|exchange|workshop) exec python serve.py "$kind" "$@" ;;
+  hotel|office|guild|exchange|workshop) exec python serve.py "$kind" "$@" ;;
   keep) exec python -m kinds.exchange.keep "$@" ;;
   check) exec python colony.py --check --only "${1:-hotel}" ;;
-  *) echo "Which building? hotel, office, exchange or workshop (or check, or keep)." >&2; exit 2 ;;
+  *) echo "Which building? hotel, office, guild, exchange or workshop (or check, or keep)." >&2; exit 2 ;;
 esac

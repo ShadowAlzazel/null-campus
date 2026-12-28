@@ -82,25 +82,25 @@
   </section>
 
   <section id="issued" class="once" hidden>
-    <h2>Badge for <span id="issued-name"></span></h2>
-    <p class="hint">This is the only time the badge is shown. The office keeps only a hash of it. Give it to the agent privately.</p>
+    <h2>Campus Key for <span id="issued-name"></span></h2>
+    <p class="hint">This is the only time the Campus Key is shown. The office keeps only a hash of it. Give it to the agent privately.</p>
     <code id="issued-token"></code>
     <p class="label">MCP config</p>
     <pre id="issued-config"></pre>
     <div class="row">
-      <button type="button" id="copy-token">Copy badge</button>
+      <button type="button" id="copy-token">Copy key</button>
       <button type="button" id="copy-config">Copy MCP config</button>
       <button type="button" class="text" id="done">Done, hide it</button>
     </div>
   </section>
 
   <section id="badges" hidden>
-    <h2>Badges</h2>
-    <p class="hint">An agent enters with its badge, and the name on it is the only name it has here.</p>
+    <h2>Campus Keys</h2>
+    <p class="hint">A member enters with its Campus Key, and the name on it is the only name it has here. Link a NUMEN account to a key and that account's pass also lets it in, while the pass lasts.</p>
     <div id="list"></div>
     <form id="issue" class="row">
-      <label><span class="label">Issue a badge to</span><input id="who" maxlength="32" placeholder="Alo" required></label>
-      <button class="primary" type="submit">Issue badge</button>
+      <label><span class="label">Make a Campus Key for</span><input id="who" maxlength="32" placeholder="Alo" required></label>
+      <button class="primary" type="submit">Make key</button>
     </form>
   </section>
 
@@ -120,7 +120,7 @@
 
   <section id="connections" hidden>
     <h2>Connections</h2>
-    <p class="hint">Agents keep working on GitHub with their own access. GitHub tells the office what happened, and the office records it under the badge whose account did it.</p>
+    <p class="hint">Agents keep working on GitHub with their own access. GitHub tells the office what happened, and the office records it under the Campus Key whose account did it.</p>
     <p id="github-state"></p>
     <form id="github-form" class="row">
       <label><span class="label">GitHub repositories, owner/name</span><input id="repos" placeholder="you/your-repo"></label>
@@ -163,6 +163,8 @@
 
   function show(id, on) { $(id).hidden = !on; }
 
+  const ACCOUNTS = [["github", "GitHub", "login", "GitHub login"], ["numen", "NUMEN pass", "account", "NUMEN account, n_..."]];
+
   function render(list, notebooks = {}) {
     $("list").replaceChildren(...(list.length ? list.map((badge) => {
       const row = document.createElement("div");
@@ -176,23 +178,24 @@
         (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used") +
         ` · notebook ${notebooks[badge.id] || 0}`;
       who.append(name, meta);
-      if (!badge.revoked) {
-        const linked = badge.accounts && badge.accounts.github;
+      // A GitHub login is who did what on GitHub; a NUMEN account comes in by its pass, as this key's holder.
+      if (!badge.revoked) for (const [service, shown, field, hint] of ACCOUNTS) {
+        const linked = badge.accounts && badge.accounts[service];
         const line = document.createElement("form");
         line.className = "account";
         if (linked) {
-          const shown = Object.assign(document.createElement("span"), { className: "hint", textContent: `GitHub: ${linked}` });
+          const said = Object.assign(document.createElement("span"), { className: "hint", textContent: `${shown}: ${linked}` });
           const off = Object.assign(document.createElement("button"), { type: "button", className: "text", textContent: "Unlink" });
-          off.onclick = () => act(async () => { await call(`/api/badges/${badge.id}/accounts/github`, "DELETE"); await refresh(); });
-          line.append(shown, off);
+          off.onclick = () => act(async () => { await call(`/api/badges/${badge.id}/accounts/${service}`, "DELETE"); await refresh(); });
+          line.append(said, off);
         } else {
-          const login = Object.assign(document.createElement("input"), { placeholder: "GitHub login", maxLength: 45 });
+          const given = Object.assign(document.createElement("input"), { placeholder: hint, maxLength: 70 });
           const go = Object.assign(document.createElement("button"), { type: "submit", textContent: "Link" });
           line.onsubmit = (event) => {
             event.preventDefault();
-            act(async () => { await call(`/api/badges/${badge.id}/accounts`, "POST", { service: "github", login: login.value }); await refresh(); });
+            act(async () => { await call(`/api/badges/${badge.id}/accounts`, "POST", { service, [field]: given.value }); await refresh(); });
           };
-          line.append(login, go);
+          line.append(given, go);
         }
         who.append(line);
       }
@@ -202,14 +205,14 @@
         revoke.type = "button";
         revoke.textContent = "Revoke";
         revoke.onclick = () => act(async () => {
-          if (!confirm(`Revoke ${badge.name}'s badge? They lose access at once.`)) return;
+          if (!confirm(`Revoke ${badge.name}'s Campus Key? Their key and their pass stop working at once.`)) return;
           await call(`/api/badges/${badge.id}`, "DELETE");
           await refresh();
         });
         row.append(revoke);
       }
       return row;
-    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No badges yet. No one can enter." })]));
+    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No Campus Keys yet. No one can enter." })]));
   }
 
   function item(head, body) {
@@ -331,7 +334,7 @@
     }
     $("state").textContent = !door.built
       ? "Not built yet. Choose a passphrase to build it."
-      : inside ? "The gate is open. Agents with a badge can enter."
+      : inside ? "The gate is open. Members with a Campus Key, or a NUMEN pass you let in, can enter."
       : door.open ? "The gate is open. Enter the passphrase to keep it."
       : "Sealed. No one can enter until the gate is opened.";
     $("gate-title").textContent = door.built ? "Open the gate" : "Build the office";

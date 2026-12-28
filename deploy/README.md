@@ -13,7 +13,7 @@ A real building's config lives in its keeper's own fork. This repository keeps o
 ## What any provider must give a building
 
 The image is the same everywhere: `Dockerfile` at the repository's root, with the building named as
-its command (`workshop`, `exchange`, `hotel`, `office`). A provider fits if it gives:
+its command (`workshop`, `exchange`, `hotel`, `office`, `guild`). A provider fits if it gives:
 
 - **A persistent volume at `/data`.** The building's identity (its address, its claims on it, its
   keeper key) and its board live there. Without one, every restart is a new building at a new
@@ -24,7 +24,7 @@ its command (`workshop`, `exchange`, `hotel`, `office`). A provider fits if it g
 - **HTTPS at a public address.** The registry lists a building only when it answers there as itself.
   Set it as the building's public URL (`WORKSHOP_PUBLIC_URL`, `EXCHANGE_PUBLIC_URL`, ...).
 - **Its port.** The building listens on its kind's port (workshop 9015, exchange 9014, hotel 9011,
-  office 9012), on every address inside the container.
+  office 9012, guild 9016), on every address inside the container.
 
 And three settings:
 

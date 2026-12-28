@@ -53,6 +53,20 @@ services:
     volumes: ["exchange:/data"]
     networks: [exchange]
 
+  guild:
+    <<: *building
+    command: ["guild"]
+    environment:
+      <<: *shared
+      GUILD_NAME: ${GUILD_NAME:-}
+      GUILD_PUBLIC_URL: ${GUILD_PUBLIC_URL:-}
+      GUILD_ABOUT: ${GUILD_ABOUT:-}
+      GUILD_OWNERS: ${GUILD_OWNERS:-}
+      GUILD_LINKS: ${GUILD_LINKS:-}
+    ports: ["127.0.0.1:9016:9016"]
+    volumes: ["guild:/data"]
+    networks: [guild]
+
   workshop:
     <<: *building
     command: ["workshop"]
@@ -71,11 +85,13 @@ services:
 volumes:
   hotel:
   office:
+  guild:
   exchange:
   workshop:
 
 networks:
   hotel:
   office:
+  guild:
   exchange:
   workshop:

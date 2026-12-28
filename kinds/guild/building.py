@@ -35,6 +35,7 @@ class Guild(Profile, Building):
         self.board = Board(data.path("guild_state.json"))
         record = self.identity()
         print(f"{record['name']}: travellers connect to http://localhost:{port}/mcp.", flush=True)
+        print(f"The keeper's desk is at http://localhost:{port}/ on this machine.", flush=True)
         print(f"Keeper key: {record['keeper']}", flush=True)
         print("Make a poster key on this machine: python -m kinds.exchange.keep guild POST /api/keeper/posters "
               "'{\"name\": \"My Concierge\"}'", flush=True)

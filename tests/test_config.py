@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from building import config
+from kinds.preflight import PORTS
 
 SAMPLE = '''
 # The colony's settings.
@@ -82,6 +83,13 @@ class ConfigTest(unittest.TestCase):
 
     def test_no_file_changes_nothing(self):
         self.assertEqual(config.settings(Path(self.tmp.name) / "missing.toml"), {})
+
+    def test_every_file_handed_out_is_read_and_starts_only_real_buildings(self):
+        root = Path(__file__).resolve().parents[1]
+        for handed in [root / "colony.example.toml", *sorted((root / "templates").glob("*/colony.toml"))]:
+            with self.subTest(handed.relative_to(root).as_posix()):
+                config.settings(handed)
+                self.assertTrue(set(config.only(handed)) <= set(PORTS))
 
 
 if __name__ == "__main__":

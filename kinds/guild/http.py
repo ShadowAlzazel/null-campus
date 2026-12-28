@@ -4,12 +4,13 @@ Open to read: /api/summary, /quests.json, /credits.json and /q/<quest>.json.
 Travellers work at /mcp; a NUMEN pass (Authorization: Bearer ncp1...) lets them take and hand in.
 A poster, with a key made on this machine (Authorization: Bearer gpk_...), works at /api/poster/...:
 posts quests, reads news on its own quests, and gives verdicts.
-The keeper makes and ends poster keys at /api/keeper/..., on this machine only (python -m kinds.exchange.keep guild ...).
+The keeper makes and ends poster keys at the desk, / on this machine only, or by python -m kinds.exchange.keep guild ....
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from building import passes, pnp
@@ -22,6 +23,7 @@ from kinds.guild.network import handle
 from kinds.guild.store import Guild, GuildError
 
 QUEST_PATH = r"/api/poster/quests/(q_[0-9a-f]{16})/(verdict|withdraw)"
+DESK = Path(__file__).resolve().parent / "desk.html"
 
 
 class Handler(BoardHandler):
@@ -46,6 +48,9 @@ class Handler(BoardHandler):
                 self._json(200, {"guild": self.building.identity()["name"], "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
             elif path == "/api/poster/quests" and (poster := self._poster()):
                 self._json(200, {"quests": self.guild.news(poster)})
+            elif path in ("/", "/desk") and made_here(self):
+                self._send(200, DESK.read_bytes(), "text/html; charset=utf-8")
+                return
             elif path == "/api/keeper/state" and self._at_desk(path) and self._keeper():
                 posters = [{"id": key, "name": held["name"], "issued": held["issued"], "revoked": held.get("revoked")}
                            for key, held in self.guild.posters.items()]

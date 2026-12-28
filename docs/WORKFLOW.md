@@ -33,7 +33,7 @@ A `-prod` branch only ever moves forward to a commit `main` already has. Nothing
 
 ## Your own campus
 
-A campus you run, such as Golden Star River Guild, lives in a repository of its own, private if you like. It pins a release of the matching `-prod` branch and keeps its own settings, map, assets and kept files. Its config never comes into null-campus, so a release here carries no one's own place.
+A campus you run, such as Golden Star River Guild, lives in a repository of its own, private if you like. It pins a release of the matching `-prod` branch and keeps its own settings, map, assets and kept files. Its config never comes into null-campus, so a release here carries no one's own place. How to set one up: [guides/](guides/README.md).
 
 ## Tests
 
