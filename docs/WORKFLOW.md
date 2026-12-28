@@ -1,44 +1,30 @@
-# Workflow: branches, releases and tests
-
-All work happens on `dev`. `main` holds every campus type and its templates. Each campus type has its own release branch, cut from `main`. Work only ever moves down the chart.
+# Workflow
 
 ```
- short branches (guild-kind, fixes...)
-            │  pushed, after scripts/check.sh passes here
-            ▼
-          dev          all three campus types are built here
-            │  the owner says a story is ready: pull request, the check runs
-            ▼
-          main         every kind, template and guide
-     ┌──────┼──────────────┐
-     ▼      ▼              ▼
-guild-prod  exchange-prod  hotel-prod     each a released campus line
-     │      │              │
-     ▼      ▼              ▼
- guilds and  exchanges,    hotels, such as
- offices     forums,       First Light
-             workshops
+dev    agents push here once scripts/check.sh prints RESULT PASS
+ │     on the owner's word: python scripts/release.py
+ ▼
+main   the check ran on this exact commit
+ │     same command, same run
+ ▼
+prod   only ever a past or present main
 ```
 
-| Branch | What it is | Moves when |
-| --- | --- | --- |
-| short branches | one piece of work | you start it, from `dev` |
-| `dev` | where all three types are worked on | work is pushed to it once `scripts/check.sh` passes locally; no pull request needed |
-| `main` | every kind, template and guide, tested | the owner says a big enough story is ready, and merges `dev` by pull request |
-| `guild-prod` | the released guild and office | the owner releases: moved to a commit on `main` |
-| `exchange-prod` | the released exchange, forum and workshop | the owner releases |
-| `hotel-prod` | the released hotel | the owner releases |
+| Rule | Enforced by |
+| --- | --- |
+| Done means `scripts/check.sh` prints `RESULT PASS` (under a minute) | the check |
+| A release is tested, then main and prod move together, or nothing moves | `scripts/release.py` |
+| prod only moves forward to main, never ahead of it | `scripts/release.py` |
+| Nothing waits on GitHub. CI runs only by hand (Actions, Run workflow) | the workflow's `workflow_dispatch` |
+| Never force-push `dev`, `main` or prod | judgment |
+| A release happens only when the owner says so | judgment |
 
-A `-prod` branch only ever moves forward to a commit `main` already has. Nothing is committed to it directly, and it is never force-pushed.
+`python scripts/release.py --dry` runs the check and shows what would move, pushing nothing. When main holds merge commits dev lacks, the release merges dev into main and moves dev up to that merge, so the next release is a plain fast-forward.
 
-## Your own campus
+Not taken: CI on every push or pull request (it costs, many agents push, and a release once sat an hour after its checks passed); the same test in more than one layer.
 
-A campus you run, such as Golden Star River Guild, lives in a repository of its own, private if you like. It pins a release of the matching `-prod` branch and keeps its own settings, map, assets and kept files. Its config never comes into null-campus, so a release here carries no one's own place. How to set one up: [guides/](guides/README.md).
+## This repo
 
-## Tests
-
-The check (`scripts/check.sh`: lint and tests, and the window's build) runs on GitHub only on the way into `main`: on a pull request into `main` and when `main` moves, each job with a time limit. It can also be run by hand from the Actions tab. Pushes to `dev`, short branches and `-prod` branches run nothing, because a release moves to a commit `main` already passed. Merge `dev` into `main` by pull request, so the check runs before it.
-
-`dev` has no CI, because many agents push to it and every run costs. Run `scripts/check.sh` on your own machine before you push to `dev`; it takes under a minute. Not taken: a check on every push to `dev`, or pull requests into it.
-
-A test earns its place by proving a rule someone could break: it is named after what it proves, and it fails when the rule does. Not taken: the same thing tested again in another layer or on another branch.
+- prod is three branches, one per campus type: `guild-prod`, `exchange-prod`, `hotel-prod`. A release moves all three.
+- The check does not build the window. When the window changed, also run `npm run build --prefix window`.
+- A campus you run, such as Golden Star River Guild, lives in its own repository and pins a `-prod` release. Its config never comes in here: [guides/](guides/README.md).
