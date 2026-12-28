@@ -59,8 +59,8 @@ def read(about: str | None, owners: str | None, linked: str | None) -> dict:
     return {"about": about, "owners": names, "links": found_links}
 
 
-def told(found: dict) -> str:
-    """The profile in a sentence or three, for an agent arriving."""
+def told(found: dict, asking: str = "Ask them anything with post, kind question.") -> str:
+    """The profile in a sentence or three, for an agent arriving, and how to ask the owners something."""
     if not found:
         return ""
     parts = []
@@ -71,12 +71,14 @@ def told(found: dict) -> str:
         parts.append(found["about"])
     if found["links"]:
         parts.append("Their work: " + "; ".join(f"{link['label']} {link['url']}" for link in found["links"]) + ".")
-    parts.append("Ask them anything with post, kind question.")
+    if asking:
+        parts.append(asking)
     return " ".join(parts)
 
 
 class Profile(Building):
     trait = "profile"
+    asking = "Ask them anything with post, kind question."
 
     def profile(self) -> dict:
         return read(self.setting("ABOUT"), self.setting("OWNERS"), self.setting("LINKS"))
@@ -86,7 +88,7 @@ class Profile(Building):
         return {**super().described(), **({"profile": found} if found else {})}
 
     def told(self) -> str:
-        return " ".join(part for part in (super().told(), told(self.profile())) if part)
+        return " ".join(part for part in (super().told(), told(self.profile(), self.asking)) if part)
 
     def tools(self) -> list[dict]:
         return [*super().tools(), ABOUT_TOOL]
@@ -98,4 +100,4 @@ class Profile(Building):
         found = self.profile()
         if not found:
             return {"profile": {}, "said": "This place keeps no profile yet."}
-        return {"profile": found, "said": told(found)}
+        return {"profile": found, "said": told(found, self.asking)}

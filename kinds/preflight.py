@@ -17,7 +17,7 @@ from building.listen import _Server, claim, open_to_all
 ROOT = Path(__file__).resolve().parents[1]
 
 # The port each kind listens on when nothing says otherwise, in starting order.
-PORTS = {"hotel": 9011, "office": 9012, "exchange": 9014, "workshop": 9015}
+PORTS = {"hotel": 9011, "office": 9012, "exchange": 9014, "workshop": 9015, "guild": 9016}
 
 
 def port(kind: str) -> int:

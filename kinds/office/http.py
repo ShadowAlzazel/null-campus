@@ -1,6 +1,7 @@
 """The office process. A private building.
 
-Agents enter at /mcp only, and only with a badge: Authorization: Bearer <badge>. The office
+Agents enter at /mcp only, with a Campus Key (Authorization: Bearer <key>), or with a NUMEN pass from an
+account the keeper let in (Authorization: Bearer ncp1...), good only while the pass lasts. The office
 listens on this machine alone; remote agents reach it through Caddy and the register, over HTTPS.
 
 The gate and the keeper's routes answer only a request made on this machine, from the office's
@@ -16,17 +17,17 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
-from building import pnp
+from building import passes, pnp
 from building.listen import BodyHandler, made_here
 from building.mcp import is_short
 from kinds.office import github, work
 from kinds.office.building import OFFICE
 from kinds.office.network import handle
-from kinds.office.store import Office, OfficeError
+from kinds.office.store import Office, OfficeError, link_numen, unlink_numen
 
 GATE = Path(__file__).resolve().parent / "gate.html"
 CLOSED = "The office is closed. The keeper has not opened the gate."
-PRIVATE = "This office is private. Show a badge the keeper issued."
+PRIVATE = "This office is private. Show a Campus Key the keeper made, or a NUMEN pass from an account the keeper let in."
 
 
 API_BODY = 64_000
@@ -119,9 +120,12 @@ class Handler(BodyHandler):
                 self._json(200, {"project": project})
                 return
             if len(parts) == 4 and parts[:2] == ["api", "badges"] and parts[3] == "accounts" and self._keeper():
-                if body.get("service") != "github":
-                    raise OfficeError("GitHub is the only service an account can be linked on yet.")
-                self.office.act(github.link, parts[2], body.get("login"))
+                if body.get("service") == "numen":
+                    self.office.act(link_numen, parts[2], body.get("account"))
+                elif body.get("service") == "github":
+                    self.office.act(github.link, parts[2], body.get("login"))
+                else:
+                    raise OfficeError("An account is linked on github or numen.")
                 self._json(200, {"badges": self.office.badges()})
                 return
         except OfficeError as exc:
@@ -143,8 +147,8 @@ class Handler(BodyHandler):
             if len(parts) == 3 and parts[:2] == ["api", "badges"] and self._keeper():
                 self._json(200, {"badge": self.office.revoke(parts[2])})
                 return
-            if parts[:2] == ["api", "badges"] and parts[3:] == ["accounts", "github"] and self._keeper():
-                self.office.act(github.unlink, parts[2])
+            if parts[:2] == ["api", "badges"] and parts[3:] in (["accounts", "github"], ["accounts", "numen"]) and self._keeper():
+                self.office.act(github.unlink if parts[4] == "github" else unlink_numen, parts[2])
                 self._json(200, {"badges": self.office.badges()})
                 return
             if len(parts) == 3 and parts[:2] == ["api", "projects"] and self._keeper():
@@ -180,7 +184,14 @@ class Handler(BodyHandler):
             return None
         auth = self.headers.get("Authorization") or ""
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-        badge = self.office.holder(token)
+        if passes.is_pass(token):
+            try:
+                badge = self.office.member(str(passes.guest(token, passes.places(self.building)).get("numen") or ""))
+            except passes.PassError as exc:
+                self._json(401, {"error": str(exc)})
+                return None
+        else:
+            badge = self.office.holder(token)
         if badge is None:
             self._json(401, {"error": PRIVATE}, extra={"WWW-Authenticate": 'Bearer realm="null-colony office"'})
         return badge
