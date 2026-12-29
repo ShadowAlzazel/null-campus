@@ -2,8 +2,12 @@
 
 A quest is a request, never a ticket: a title, a brief, what to deliver, a rank, a timeout and a mode.
 In claim mode one traveller holds it until they hand in or the timeout passes. In race mode anyone hands
-in until the timeout, and the first hand-in the poster accepts wins. Only a poster, holding a key made on
-the guild's own machine, posts quests and gives verdicts, and a poster sees news only on its own quests.
+in until the timeout, and the first hand-in the poster accepts wins. A poster, holding a key made on the
+guild's own machine, posts quests and gives verdicts, and sees news only on its own quests.
+
+Anyone else may ask for a quest. The request waits, unseen, until the keeper approves it, and only then is
+a quest on the board. Whoever asked holds a follow key: it reads that one request and judges its hand-ins.
+The keeper may judge them too.
 
 The quest's id is fresh and random, and the board keeps nothing that names where a quest came from.
 """
@@ -11,6 +15,7 @@ The quest's id is fresh and random, and the board keeps nothing that names where
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -19,7 +24,7 @@ import time
 from pathlib import Path
 
 from building import data
-from kinds.exchange.store import BODY, TITLE, iso, links_of, words
+from kinds.exchange.store import BODY, TITLE, credit_of, iso, links_of, words
 
 RANKS = ("F", "E", "D", "C", "B", "A", "S", "SS", "SSS")
 DELIVERS = ("code", "drawing", "research", "other")
@@ -28,6 +33,10 @@ VERDICTS = ("accept", "reject")
 BRIEF = 4000
 MAX_HOLDS = 5
 LONGEST_HOURS = 24 * 30
+ASKER, CONTACT = 64, 200
+MAX_WAITING = 50  # requests the keeper has not answered; past this, no more come in
+REQUESTS_PER_HOUR = 5  # from one visitor
+DECLINED_KEPT = 30 * 24 * 3600
 
 QUEST = re.compile(r"q_[0-9a-f]{16}")
 
@@ -36,6 +45,15 @@ class GuildError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.status = status
+
+
+def one_visitor(address: str) -> str:
+    """Who an address counts as. One home or server has a whole IPv6 /64 to ask from."""
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    return str(ipaddress.ip_network((found, 64), strict=False)) if found.version == 6 else address
 
 
 def _hash(token: str) -> str:
@@ -49,14 +67,20 @@ class Guild:
         self._lock = threading.Lock()
         self.quests: dict[str, dict] = {}
         self.posters: dict[str, dict] = {}
+        self.requests: dict[str, dict] = {}
+        self.taking = True
+        self._asked: dict[str, list[float]] = {}
         if path and path.exists():
             kept = json.loads(path.read_text(encoding="utf-8"))
             self.quests = kept.get("quests", {})
             self.posters = kept.get("posters", {})
+            self.requests = kept.get("requests", {})
+            self.taking = kept.get("taking", True)
 
     def _save(self) -> None:
         if self.path:
-            data.write_json(self.path, {"quests": self.quests, "posters": self.posters})
+            data.write_json(self.path, {"quests": self.quests, "posters": self.posters,
+                                        "requests": self.requests, "taking": self.taking})
 
     # Posters: keys the keeper makes on this machine. Only a hash is kept.
 
@@ -111,6 +135,13 @@ class Guild:
     # What a poster does.
 
     def post(self, poster: dict, title, brief, deliver, rank, hours, mode, links=None) -> dict:
+        quest = self._new(poster["id"], title, brief, deliver, rank, hours, mode, links)
+        with self._lock:
+            self.quests[quest["id"]] = quest
+            self._save()
+        return public(quest)
+
+    def _new(self, poster_id: str, title, brief, deliver, rank, hours, mode, links) -> dict:
         if deliver not in DELIVERS:
             raise GuildError(f"deliver is one of {', '.join(DELIVERS)}.")
         if rank not in RANKS:
@@ -121,15 +152,11 @@ class Guild:
             raise GuildError(f"hours is the timeout, from 1 to {LONGEST_HOURS}.")
         title, brief, links = words(title, TITLE, "A title"), words(brief, BRIEF, "A brief"), links_of(links)
         moment = self.clock()
-        quest = {
+        return {
             "id": f"q_{secrets.token_hex(8)}", "title": title, "brief": brief, "deliver": deliver, "rank": rank,
-            "mode": mode, "hours": hours, "links": links, "status": "open", "poster": poster["id"],
+            "mode": mode, "hours": hours, "links": links, "status": "open", "poster": poster_id,
             "posted": moment, "ends": moment + hours * 3600, "holder": None, "hand_ins": [], "winner": None,
         }
-        with self._lock:
-            self.quests[quest["id"]] = quest
-            self._save()
-        return public(quest)
 
     def news(self, poster: dict) -> list[dict]:
         """Every quest of this poster's, with its hand-ins in full."""
@@ -138,7 +165,7 @@ class Guild:
             mine = [quest for quest in self.quests.values() if quest["poster"] == poster["id"]]
             return [public(quest, detail=True) for quest in sorted(mine, key=lambda quest: quest["posted"])]
 
-    def verdict(self, poster: dict, quest_id: str, hand_in_id: str, verdict: str, note: str = "") -> dict:
+    def verdict(self, poster: dict, quest_id: str, hand_in_id: str, verdict: str, note: str = "", keeper: bool = False) -> dict:
         if verdict not in VERDICTS:
             raise GuildError("A verdict is accept or reject.")
         note = words(note, BODY, "A note", required=False)
@@ -151,6 +178,8 @@ class Guild:
             if given["verdict"] != "pending":
                 raise GuildError("That hand-in has a verdict already.", 409)
             given.update(verdict="accepted" if verdict == "accept" else "rejected", note=note, judged=self.clock())
+            if keeper:
+                given["judge"] = "keeper"
             if verdict == "accept":
                 quest.update(status="done", holder=None, winner={"name": given["by"], "at": self.clock()})
                 for other in quest["hand_ins"]:
@@ -166,6 +195,125 @@ class Guild:
             quest = self._owned(poster, quest_id)
             quest.update(status="withdrawn", holder=None)
             self._save()
+
+    # Requests: anyone may ask. An approved one is a quest whose poster is the request itself.
+
+    def take_requests(self, taking: bool) -> None:
+        with self._lock:
+            self.taking = bool(taking)
+            self._save()
+
+    def ask(self, visitor: str, name, contact, title, brief, deliver, links=None) -> str:
+        """Keep a request, and return its follow key. Only a hash of the key is kept, and nothing of the visitor."""
+        if deliver not in DELIVERS:
+            raise GuildError(f"deliver is one of {', '.join(DELIVERS)}.")
+        request = {
+            "name": credit_of(words(name, ASKER, "Your name"), "Your name"),
+            "contact": words(contact, CONTACT, "How to reach you"), "title": words(title, TITLE, "A title"),
+            "brief": words(brief, BRIEF, "A brief"), "deliver": deliver, "links": links_of(links),
+            "status": "waiting", "asked": self.clock(), "answered": None, "note": "", "quest": None,
+        }
+        token = f"gfk_{secrets.token_urlsafe(32)}"
+        with self._lock:
+            if not self.taking:
+                raise GuildError("This guild takes no requests right now.", 403)
+            if sum(1 for held in self.requests.values() if held["status"] == "waiting") >= MAX_WAITING:
+                raise GuildError("Many requests wait for the guild's keeper already. Try again in a day or two.", 429)
+            self._count(visitor)
+            self.requests[f"r_{secrets.token_hex(8)}"] = {**request, "hash": _hash(token)}
+            self._save()
+        return token
+
+    def _count(self, visitor: str) -> None:
+        """In memory only: who asked, and when, is never written down."""
+        since = self.clock() - 3600
+        self._asked = {who: lately for who, times in self._asked.items() if (lately := [t for t in times if t > since])}
+        times = self._asked.setdefault(one_visitor(visitor), [])
+        if len(times) >= REQUESTS_PER_HOUR:
+            raise GuildError(f"Up to {REQUESTS_PER_HOUR} requests an hour. Try again later.", 429)
+        times.append(self.clock())
+
+    def follower(self, token: str | None) -> str:
+        """The request a follow key opens."""
+        hashed = _hash(token or "")
+        for request_id, held in list(self.requests.items()):
+            if secrets.compare_digest(held["hash"], hashed):
+                return request_id
+        raise GuildError("That link opens no request here. It may be incomplete, or the request was taken back.", 404)
+
+    def _request(self, request_id: str, status: str = "") -> dict:
+        request = self.requests.get(request_id)
+        if request is None:
+            raise GuildError("No request by that id.", 404)
+        if status and request["status"] != status:
+            raise GuildError(f"That request is {request['status']}, not {status}.", 409)
+        return request
+
+    def approve(self, request_id: str, title, brief, deliver, rank, hours, mode, note="") -> dict:
+        """Put a request on the board, in the words the keeper settled on. Its links go with it."""
+        note = words(note, BODY, "A note", required=False)
+        with self._lock:
+            request = self._request(request_id, "waiting")
+            quest = self._new(request_id, title, brief, deliver, rank, hours, mode, request["links"])
+            self.quests[quest["id"]] = quest
+            request.update(status="approved", answered=self.clock(), note=note, quest=quest["id"])
+            self._save()
+            return public(quest)
+
+    def decline(self, request_id: str, note="") -> None:
+        note = words(note, BODY, "A note", required=False)
+        with self._lock:
+            self._request(request_id, "waiting").update(status="declined", answered=self.clock(), note=note)
+            self._save()
+
+    def judge(self, request_id: str, hand_in_id: str, verdict: str, note: str = "", keeper: bool = False) -> dict:
+        """A verdict on a requested quest: from whoever asked for it, or from the keeper stepping in."""
+        with self._lock:
+            quest = self.quests[self._request(request_id, "approved")["quest"]]
+            if quest["status"] in ("withdrawn", "done"):
+                raise GuildError(f"That quest is {quest['status']}.", 409)
+        return self.verdict({"id": request_id}, quest["id"], hand_in_id, verdict, note, keeper)
+
+    def take_back(self, request_id: str) -> None:
+        """A request nobody answered is forgotten. An approved one leaves the board, unless there is work on it."""
+        with self._lock:
+            self._sweep()
+            request = self._request(request_id)
+            if request["status"] == "approved":
+                quest = self.quests[request["quest"]]
+                if quest["status"] == "withdrawn":
+                    raise GuildError("That quest is off the board already.", 409)
+                if quest["status"] in ("review", "done") or any(entry["verdict"] == "pending" for entry in quest["hand_ins"]):
+                    raise GuildError("Work was handed in on that quest. Accept or reject it instead.", 409)
+                quest.update(status="withdrawn", holder=None)
+            else:
+                del self.requests[request_id]
+            self._save()
+
+    def asked(self, keeper: bool = False, only: str = "") -> list[dict]:
+        """Requests, oldest first, with their quests. The keeper sees who asked; a follow key sees its own (only)."""
+        with self._lock:
+            self._sweep()
+            old = self.clock() - DECLINED_KEPT
+            self.requests = {key: held for key, held in self.requests.items() if held["status"] != "declined" or held["answered"] > old}
+            found = []
+            for request_id, held in sorted(self.requests.items(), key=lambda pair: pair[1]["asked"]):
+                if only and request_id != only:
+                    continue
+                shown = {key: held[key] for key in ("name", "contact", "title", "brief", "deliver", "links", "status", "note")}
+                shown.update(asked=iso(held["asked"]), quest=None)
+                if keeper:
+                    shown["id"] = request_id
+                if held["quest"]:
+                    quest = self.quests[held["quest"]]
+                    shown["quest"] = public(quest, detail=True)
+                    for entry in shown["quest"]["hand_ins"]:
+                        # The account behind a name is for posters the keeper gave a key.
+                        entry.pop("numen")
+                found.append(shown)
+            if only and not found:
+                raise GuildError("No request by that id.", 404)
+            return found
 
     # What a traveller does. A traveller is the account a NUMEN pass names: {"numen", "name"}.
 
@@ -279,7 +427,7 @@ def public(quest: dict, brief: bool = False, detail: bool = False) -> dict:
     if detail:
         shown["hand_ins"] = [
             {"id": entry["id"], "by": entry["by"], "numen": entry["numen"], "body": entry["body"], "links": entry["links"],
-             "at": iso(entry["t"]), "verdict": entry["verdict"], **({"note": entry["note"]} if entry.get("note") else {})}
+             "at": iso(entry["t"]), "verdict": entry["verdict"], **{key: entry[key] for key in ("note", "judge") if entry.get(key)}}
             for entry in quest["hand_ins"]
         ]
     return shown

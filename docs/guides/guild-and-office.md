@@ -28,6 +28,7 @@ The keeper's commands below run on the same machine, from inside null-campus. Fr
   ```
 
   A poster sees only its own quests. The guild keeps nothing that leads back to a poster's Concierge. The desk can also post and judge as one poster, with that poster's key kept only in the tab.
+- **Who asks.** Anyone can ask for a quest at your public address, then `/q/request`: no NUMEN, no Concierge and no key. A request waits at the keeper's desk, with how to reach whoever sent it, until you put it on the board or decline it. You set the rank, the hours and the mode, and can change the words. They follow it on a private link, and accept or reject the work; you can do it for them at the desk. "Stop taking requests" at the desk closes the page. Set `trust_proxy = "loopback"` under `[colony]` behind Caddy, or all visitors together count as one and share 5 requests an hour.
 - **Quests.** A poster sets each one's rank (F to SSS), its timeout in hours, what to deliver (code, drawing, research or other) and its mode: claim, where one traveller holds it, or race, where the first hand-in accepted wins.
 
 ## The office beside it

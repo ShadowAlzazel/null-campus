@@ -13,6 +13,7 @@ from unittest import mock
 from kinds.guild.building import GUILD
 from kinds.guild.http import handler_for
 from kinds.guild.store import Guild, GuildError
+from kinds.preflight import PUBLIC
 
 ALO = {"numen": "n_alo", "name": "Alo", "may": ["write"]}
 KUMI = {"numen": "n_kumi", "name": "Kumi", "may": ["write"]}
@@ -93,6 +94,124 @@ class BoardTest(unittest.TestCase):
             self.guild.verdict(other, quest["id"], given["id"], "accept")
 
 
+class RequestTest(unittest.TestCase):
+    """Anyone may ask for a quest; only the keeper puts it on the board."""
+
+    WANTED = ("Mira's game", "mira@example.net", "A walk cycle for a fox", "Eight frames, side view.", "drawing", ["https://example.net/fox.png"])
+    SETTLED = ("A fox's walk cycle", "Eight frames, side view, 64 by 64.", "drawing", "D", 48, "claim")
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "guild.json"
+        self.clock = Clock()
+        self.guild = Guild(self.path, clock=self.clock)
+
+    def ask(self, visitor="203.0.113.9"):
+        """Ask, and return the request a follow key opens."""
+        return self.guild.follower(self.guild.ask(visitor, *self.WANTED))
+
+    def handed_in(self):
+        request = self.ask()
+        quest = self.guild.approve(request, *self.SETTLED)
+        self.guild.take(ALO, quest["id"])
+        return request, quest["id"], self.guild.hand_in(ALO, quest["id"], "The fox walks.")["id"]
+
+    def test_a_request_shows_nowhere_until_approved_and_then_in_the_keepers_words(self):
+        request = self.ask()
+        self.assertEqual((self.guild.listing(), self.guild.summary()["quests"]), ([], 0))
+        quest = self.guild.approve(request, *self.SETTLED, "Welcome.")
+        shown = json.dumps([self.guild.listing(), self.guild.read(quest["id"])])
+        self.assertIn("A fox's walk cycle", shown)
+        self.assertIn("https://example.net/fox.png", shown)
+        for hidden in ("Mira", "mira@", request, "Welcome."):
+            self.assertNotIn(hidden, shown)
+
+    def test_a_request_is_answered_once(self):
+        request = self.ask()
+        self.guild.approve(request, *self.SETTLED)
+        for again in (lambda: self.guild.approve(request, *self.SETTLED), lambda: self.guild.decline(request)):
+            with self.assertRaisesRegex(GuildError, "approved"):
+                again()
+        self.assertEqual(len(self.guild.listing()), 1)
+
+    def test_whoever_asked_judges_the_work_and_never_sees_the_account_behind_it(self):
+        request, quest, given = self.handed_in()
+        self.assertNotIn("n_alo", json.dumps(self.guild.asked(only=request)))
+        self.guild.judge(request, given, "accept")
+        self.assertEqual(self.guild.read(quest)["winner"], "Alo")
+        self.assertNotIn("judge", self.guild.asked(only=request)[0]["quest"]["hand_ins"][0])
+
+    def test_the_keeper_can_judge_instead_and_the_page_says_so(self):
+        request, _quest, given = self.handed_in()
+        self.guild.judge(request, given, "reject", "Too stiff.", keeper=True)
+        hand_in = self.guild.asked(only=request)[0]["quest"]["hand_ins"][0]
+        self.assertEqual((hand_in["verdict"], hand_in["judge"], hand_in["note"]), ("rejected", "keeper", "Too stiff."))
+
+    def test_a_follow_key_opens_one_request_and_judges_no_other(self):
+        _request, _quest, given = self.handed_in()
+        other = self.ask()
+        self.assertEqual(len(self.guild.asked(only=other)), 1)
+        with self.assertRaisesRegex(GuildError, "waiting"):
+            self.guild.judge(other, given, "accept")
+        self.guild.approve(other, *self.SETTLED)
+        with self.assertRaisesRegex(GuildError, "No hand-in"):
+            self.guild.judge(other, given, "accept")
+        for wrong in ("gfk_wrong", "", None):
+            with self.assertRaisesRegex(GuildError, "opens no request"):
+                self.guild.follower(wrong)
+
+    def test_work_handed_in_cannot_be_dodged_by_taking_the_quest_back(self):
+        request, _quest, given = self.handed_in()
+        for _each in ("while it waits", "once accepted"):
+            with self.assertRaisesRegex(GuildError, "Work was handed in"):
+                self.guild.take_back(request)
+            if self.guild.asked(only=request)[0]["quest"]["status"] == "review":
+                self.guild.judge(request, given, "accept")
+        self.assertEqual(self.guild.credits()[0]["name"], "Alo")
+
+    def test_a_request_taken_back_is_forgotten_and_a_quest_taken_back_leaves_the_board(self):
+        waiting, approved = self.ask(), self.ask()
+        self.guild.approve(approved, *self.SETTLED)
+        self.guild.take_back(waiting)
+        self.guild.take_back(approved)
+        self.assertEqual(self.guild.listing(), [])
+        self.assertEqual([held["status"] for held in self.guild.asked(keeper=True)], ["approved"])
+
+    def test_a_declined_request_is_forgotten_after_30_days(self):
+        request = self.ask()
+        self.guild.decline(request, "Not for us.")
+        self.assertEqual(self.guild.asked(only=request)[0]["note"], "Not for us.")
+        self.clock.now += 31 * 24 * 3600
+        self.assertEqual(self.guild.asked(keeper=True), [])
+
+    def test_one_visitor_asks_only_so_often_and_a_whole_ipv6_home_is_one(self):
+        for last in range(5):
+            self.ask(f"2001:db8:1:1::{last}")
+        with self.assertRaisesRegex(GuildError, "an hour"):
+            self.ask("2001:db8:1:1::99")
+        self.ask("2001:db8:1:2::1")
+        self.clock.now += 3601
+        self.ask("2001:db8:1:1::99")
+
+    def test_no_more_come_in_while_too_many_wait_or_the_keeper_takes_none(self):
+        requests = [self.ask(f"203.0.113.{last}") for last in range(50)]
+        with self.assertRaisesRegex(GuildError, "wait for the guild's keeper"):
+            self.ask("198.51.100.1")
+        self.guild.decline(requests[0])
+        self.guild.take_requests(False)
+        with self.assertRaisesRegex(GuildError, "takes no requests"):
+            self.ask("198.51.100.1")
+
+    def test_requests_outlive_a_restart_and_neither_key_nor_visitor_is_written_down(self):
+        token = self.guild.ask("203.0.113.9", *self.WANTED)
+        kept = self.path.read_text(encoding="utf-8")
+        self.assertNotIn(token, kept)
+        self.assertNotIn("203.0.113.9", kept)
+        again = Guild(self.path, clock=self.clock)
+        self.assertEqual(again.asked(only=again.follower(token))[0]["title"], "A walk cycle for a fox")
+
+
 class DoorTest(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -110,9 +229,9 @@ class DoorTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.port = server.server_address[1]
 
-    def ask(self, method, path, key="", body=None):
+    def ask(self, method, path, key="", body=None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {key}"} if key else {})
+        headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {key}"} if key else {}) | (headers or {})
         conn.request(method, path, json.dumps(body).encode() if body is not None else None, headers)
         reply = conn.getresponse()
         said = json.loads(reply.read() or b"{}")
@@ -126,6 +245,54 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(status, 201)
         _status, board = self.ask("GET", "/quests.json")
         self.assertEqual([found["id"] for found in board["quests"]], [said["quest"]["id"]])
+
+    def test_anyone_asks_from_outside_but_only_this_machines_keeper_answers(self):
+        wanted = {"name": "Mira", "contact": "mira@example.net", "title": "A fox", "brief": "It walks.", "deliver": "drawing"}
+        outside = {"X-Forwarded-For": "203.0.113.9"}
+        status, said = self.ask("POST", "/q/requests", body=wanted, headers=outside)
+        self.assertEqual(status, 201)
+        follow = said["follow"]
+        status, said = self.ask("GET", "/q/requests/mine", follow, headers=outside)
+        self.assertEqual((status, said["request"]["status"]), (200, "waiting"))
+        self.assertNotIn("id", said["request"])
+        self.assertEqual(self.ask("GET", "/q/requests/mine", "gfk_wrong", headers=outside)[0], 404)
+
+        keeper = {"X-Exchange-Keeper": GUILD.identity()["keeper"]}
+        request = self.ask("GET", "/api/keeper/state", headers=keeper)[1]["requests"][0]["id"]
+        settled = {"title": "A fox", "brief": "It walks.", "deliver": "drawing", "rank": "E", "hours": 24, "mode": "claim"}
+        approve = f"/api/keeper/requests/{request}/approve"
+        self.assertEqual(self.ask("POST", approve, body=settled, headers=keeper | outside)[0], 404)
+        self.assertEqual(self.ask("POST", approve, follow, settled)[0], 401)
+        self.assertEqual(self.ask("GET", "/quests.json")[1]["quests"], [])
+        self.assertEqual(self.ask("POST", approve, body=settled, headers=keeper)[0], 200)
+        self.assertEqual([quest["title"] for quest in self.ask("GET", "/quests.json")[1]["quests"]], ["A fox"])
+        self.assertEqual(self.ask("POST", "/q/requests/mine/withdraw", follow, {}, outside)[0], 200)
+
+    def test_another_websites_form_cannot_ask_and_a_list_is_refused(self):
+        self.assertEqual(self.ask("POST", "/q/requests", body={}, headers={"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.ask("POST", "/q/requests", body=[1])[0], 400)
+
+    def test_the_request_page_is_open_and_everything_it_needs_is_passed_on(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/q/request", headers={"Via": "1.1 Caddy"})
+        reply = conn.getresponse()
+        self.assertEqual((reply.status, b"Request a quest" in reply.read()), (200, True))
+        conn.close()
+        self.assertIn("/q/*", PUBLIC["guild"])
+
+    def test_the_board_says_whether_requests_are_taken_and_the_keeper_decides(self):
+        keeper = {"X-Exchange-Keeper": GUILD.identity()["keeper"]}
+        self.assertIs(self.ask("GET", "/quests.json")[1]["requests"], True)
+        self.assertEqual(self.ask("POST", "/api/keeper/requests", body={"taking": False})[0], 401)
+        self.assertEqual(self.ask("POST", "/api/keeper/requests", body={"taking": False}, headers=keeper)[0], 200)
+        self.assertIs(self.ask("GET", "/quests.json")[1]["requests"], False)
+
+    def test_under_the_p_np_switch_no_one_asks_or_follows_over_a_network(self):
+        follow = self.guild.ask("203.0.113.9", *RequestTest.WANTED)
+        with mock.patch.dict(os.environ, {"NULLCOLONY_ASSUME_P_EQ_NP": "1"}):
+            self.assertEqual(self.ask("GET", "/q/requests/mine", follow, headers={"Via": "1.1 Caddy"})[0], 401)
+            self.assertEqual(self.ask("POST", "/q/requests", body={})[0], 403)
+            self.assertIs(self.ask("GET", "/quests.json")[1]["requests"], False)
 
     def test_the_keepers_desk_opens_only_on_this_machine(self):
         for headers, wanted in (({}, 200), ({"X-Forwarded-For": "203.0.113.9"}, 404), ({"Via": "1.1 Caddy"}, 404)):

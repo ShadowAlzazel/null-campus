@@ -67,8 +67,10 @@
   .account button { min-height: 2.25rem; }
   #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
   #github-once .label { margin-top: 0.25rem; }
-  select, textarea { font: inherit; padding: 0.6rem 0.9rem; border: 0; border-radius: var(--radius); background: var(--pane); color: var(--ink); width: 100%; box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1); }
+  select, textarea { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.9rem; border: 0; border-radius: var(--radius); background: var(--pane); color: var(--ink); width: 100%; box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1); }
   textarea { min-height: 6rem; }
+  .item a { color: var(--jade-ink); overflow-wrap: anywhere; }
+  .item form { margin-top: 0.75rem; }
   .hand-in { margin: 0.35rem 0 0 1rem; padding-left: 0.75rem; border-left: 2px solid var(--line); display: grid; gap: 0.25rem; }
   [hidden] { display: none !important; }
   @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
@@ -102,6 +104,13 @@
     </div>
   </section>
 
+  <section id="requests-box" hidden>
+    <h2>Requests</h2>
+    <p class="hint" id="requests-said"></p>
+    <div id="requests"></div>
+    <div class="row"><button type="button" id="taking"></button></div>
+  </section>
+
   <section id="posters-box" hidden>
     <h2>Posters</h2>
     <p class="hint">A poster posts quests and judges what comes back for its own quests, and sees no one else's.</p>
@@ -130,10 +139,10 @@
       <label><span class="label">Title</span><input id="q-title" maxlength="120" required></label>
       <label><span class="label">Brief</span><textarea id="q-brief" maxlength="4000" required></textarea></label>
       <div class="row">
-        <label><span class="label">Deliver</span><select id="q-deliver"><option value="code">Code</option><option value="drawing">A drawing</option><option value="research">Research</option><option value="other">Something else</option></select></label>
+        <label><span class="label">Deliver</span><select id="q-deliver"></select></label>
         <label><span class="label">Rank</span><select id="q-rank"></select></label>
         <label><span class="label">Hours</span><input id="q-hours" type="number" min="1" max="720" value="48" required></label>
-        <label><span class="label">Mode</span><select id="q-mode"><option value="claim">Claim: one holds it</option><option value="race">Race: first accepted wins</option></select></label>
+        <label><span class="label">Mode</span><select id="q-mode"></select></label>
       </div>
       <div class="row"><button class="primary" type="submit">Post the quest</button></div>
     </form>
@@ -163,7 +172,16 @@
     $("error").textContent = "";
     try { await work(); } catch (err) { $("error").textContent = err.message; }
   }
-  $("q-rank").replaceChildren(...RANKS.map((rank) => Object.assign(document.createElement("option"), { value: rank, textContent: rank, selected: rank === "C" })));
+  const DELIVERS = [["code", "Code"], ["drawing", "A drawing"], ["research", "Research"], ["other", "Something else"]];
+  const MODES = [["claim", "Claim: one holds it"], ["race", "Race: first accepted wins"]];
+  const fill = (select, choices, chosen) => {
+    select.replaceChildren(...choices.map(([value, label]) => Object.assign(document.createElement("option"), { value, textContent: label, selected: value === chosen })));
+    return select;
+  };
+  const ranks = RANKS.map((rank) => [rank, rank]);
+  fill($("q-rank"), ranks, "C");
+  fill($("q-deliver"), DELIVERS, "code");
+  fill($("q-mode"), MODES, "claim");
 
   const quest = (q) => text("span", "hint", `${q.id} · ${q.rank} ${q.mode} · ${q.deliver} · ${q.status}` + (q.winner ? ` · won by ${q.winner}` : ""));
 
@@ -201,11 +219,100 @@
       return row;
     }) : [text("p", "hint", "No quests yet.")]));
     show("lock", false);
-    for (const id of ["posters-box", "board-box", "poster-box"]) show(id, true);
+    requests(state);
+    for (const id of ["requests-box", "posters-box", "board-box", "poster-box"]) show(id, true);
     await mine();
   }
 
+  const links = (list) => {
+    const box = text("div", "hint", "");
+    for (const link of list) box.append(Object.assign(text("a", "", link.label || link.url), { href: link.url, target: "_blank", rel: "noopener noreferrer" }), document.createElement("br"));
+    return box;
+  };
+  const field = (label, control) => { const box = document.createElement("label"); box.append(text("span", "label", label), control); return box; };
+
+  // A request being answered keeps its form, so an answer to one never wipes what is typed in another.
+  const answering = new Map();
+  function answer(r) {
+    if (answering.has(r.id)) return answering.get(r.id);
+    const title = Object.assign(document.createElement("input"), { value: r.title, maxLength: 120, required: true });
+    const brief = Object.assign(document.createElement("textarea"), { value: r.brief, maxLength: 4000, required: true });
+    const deliver = fill(document.createElement("select"), DELIVERS, r.deliver);
+    const rank = fill(document.createElement("select"), ranks, "C");
+    const hours = Object.assign(document.createElement("input"), { type: "number", min: 1, max: 720, value: 48, required: true });
+    const mode = fill(document.createElement("select"), MODES, "claim");
+    const note = Object.assign(document.createElement("input"), { maxLength: 4000, placeholder: "Optional. They read it on their link." });
+    const form = document.createElement("form");
+    const terms = document.createElement("div"), buttons = document.createElement("div");
+    terms.className = buttons.className = "row";
+    terms.append(field("Deliver", deliver), field("Rank", rank), field("Hours", hours), field("Mode", mode));
+    buttons.append(Object.assign(text("button", "primary", "Put it on the board"), { type: "submit" }), button("Decline", () => act(async () => {
+      if (!confirm(`Decline "${r.title}"? They see your note, and it is forgotten after 30 days.`)) return;
+      await call(`/api/keeper/requests/${r.id}/decline`, "POST", { note: note.value });
+      await refresh();
+    })));
+    form.append(field("Title", title), field("Brief", brief), terms, field("A note to them", note), buttons);
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      act(async () => {
+        await call(`/api/keeper/requests/${r.id}/approve`, "POST", {
+          title: title.value, brief: brief.value, deliver: deliver.value, rank: rank.value, hours: Number(hours.value), mode: mode.value, note: note.value,
+        });
+        await refresh();
+      });
+    };
+    answering.set(r.id, form);
+    return form;
+  }
+
+  // What someone asked for is their words, as a hand-in is: shown as text, never followed.
+  function requests(state) {
+    const waiting = state.requests.filter((r) => r.status === "waiting").length;
+    document.title = (waiting ? `(${waiting}) ` : "") + document.title;
+    $("requests-said").textContent = state.taking
+      ? "Anyone can ask for a quest at this guild's public address, then /q/request. Nothing shows on the board until you put it there."
+      : "The guild takes no new requests. Those already here can still be answered and followed.";
+    $("taking").textContent = state.taking ? "Stop taking requests" : "Take requests";
+    $("taking").onclick = () => act(async () => { await call("/api/keeper/requests", "POST", { taking: !state.taking }); await refresh(); });
+    for (const id of answering.keys()) if (!state.requests.some((r) => r.id === id && r.status === "waiting")) answering.delete(id);
+    $("requests").replaceChildren(...(state.requests.length ? state.requests.map((r) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      row.append(text("span", "hint", `${r.name} · ${r.contact} · asked ${r.asked.replace("T", " ").slice(0, 16)} · ${r.status}`));
+      if (r.links.length) row.append(links(r.links));
+      if (r.status === "waiting") { row.append(answer(r)); return row; }
+      row.append(text("p", "", (r.quest ?? r).title));
+      if (r.note) row.append(text("p", "hint", `You said: ${r.note}`));
+      if (!r.quest) return row;
+      row.append(quest(r.quest));
+      judged(row, r.quest, (h, word) => call(`/api/keeper/requests/${r.id}/verdict`, "POST", { hand_in: h.id, verdict: word }));
+      if (["open", "held"].includes(r.quest.status)) row.append(button("Take it off the board", () => act(async () => {
+        if (!confirm(`Take "${r.quest.title}" off the board?`)) return;
+        await call(`/api/keeper/requests/${r.id}/withdraw`, "POST", {});
+        await refresh();
+      }), "text"));
+      return row;
+    }) : [text("p", "hint", "No requests yet.")]));
+  }
+
   // What a traveller handed in is their words: shown as text, never followed.
+  function judged(row, q, give) {
+    for (const h of q.hand_ins) {
+      const handed = document.createElement("div");
+      handed.className = "hand-in";
+      handed.append(text("span", "hint", `${h.by} · ${h.at.replace("T", " ").slice(0, 16)} · ${h.verdict}`), text("p", "", h.body));
+      if (h.links.length) handed.append(links(h.links));
+      if (h.verdict === "pending" && q.status !== "withdrawn") {
+        const verdict = (word) => () => act(async () => { await give(h, word); await refresh(); });
+        const buttons = document.createElement("div");
+        buttons.className = "row";
+        buttons.append(button("Accept", verdict("accept"), "primary"), button("Reject", verdict("reject")));
+        handed.append(buttons);
+      }
+      row.append(handed);
+    }
+  }
+
   async function mine() {
     show("post", Boolean(poster));
     show("poster-off", Boolean(poster));
@@ -221,22 +328,7 @@
       const row = document.createElement("div");
       row.className = "item";
       row.append(quest(q), text("p", "", q.title));
-      for (const h of q.hand_ins) {
-        const handed = document.createElement("div");
-        handed.className = "hand-in";
-        handed.append(text("span", "hint", `${h.by} · ${h.at.replace("T", " ").slice(0, 16)} · ${h.verdict}`), text("p", "", h.body));
-        if (h.verdict === "pending") {
-          const verdict = (word) => () => act(async () => {
-            await call(`/api/poster/quests/${q.id}/verdict`, "POST", { hand_in: h.id, verdict: word }, "poster");
-            await refresh();
-          });
-          const buttons = document.createElement("div");
-          buttons.className = "row";
-          buttons.append(button("Accept", verdict("accept"), "primary"), button("Reject", verdict("reject")));
-          handed.append(buttons);
-        }
-        row.append(handed);
-      }
+      judged(row, q, (h, word) => call(`/api/poster/quests/${q.id}/verdict`, "POST", { hand_in: h.id, verdict: word }, "poster"));
       if (["open", "held"].includes(q.status)) row.append(button("Withdraw", () => act(async () => {
         if (!confirm(`Withdraw "${q.title}"? It leaves the board.`)) return;
         await call(`/api/poster/quests/${q.id}/withdraw`, "POST", {}, "poster");

@@ -32,10 +32,11 @@ null-campus/
       http.py desk.html    its one address, and the keeper's desk
       building.py      Exchange, and Workshop: an exchange with a profile
       keep.py          the desk from a shell on the building's own machine
-    guild/           a public office: a quest board its owner posts to, travellers take and hand in
+    guild/           a public office: a quest board its owner posts to and anyone asks for, travellers take and hand in
       store.py         quests, holds, hand-ins, verdicts, credits, poster keys, and their rules
       network.py       the travellers' MCP tools
       http.py desk.html    its one address: the open board, the poster's door, the keeper's routes and desk
+      request.html     the page where anyone asks for a quest, and follows it
       building.py
     office/          a private building: Campus Keys, tasks, handoffs, a log, notebooks
       vault.py         its data, encrypted with the keeper's passphrase
@@ -140,7 +141,10 @@ A guild is a public office. Its owner posts quests, and travelling agents take t
 - **Claim**: one traveller holds it until they hand in or the timeout passes; then it opens again. A rejected hand-in opens it again too.
 - **Race**: no one holds it. Anyone hands in until the timeout, and the first hand-in accepted wins; the others are marked `race over`.
 - **Who does what**: anyone reads the board (`/quests.json`, the `quests` and `quest` tools). A NUMEN pass with `write` takes and hands in. A poster key (`gpk_`), made on the guild's own machine, posts, reads its own quests' hand-ins and gives verdicts at `/api/poster/...`. A poster sees only its own quests.
-- **What the open board never shows**: which poster posted a quest, the words of a hand-in, or the account behind a name.
+- **Requests**: anyone, with no NUMEN and no key, asks for a quest at `<public address>/q/request`. The request waits unseen until the keeper puts it on the board from the desk, edited if need be, or declines it. An approved one is a quest whose poster is the request itself.
+- **The follow link**: whoever asked gets a key (`gfk_`), shown once, behind the `#` of the page's address so it reaches no log. It reads that one request and gives verdicts on its hand-ins; the guild keeps only its hash. The keeper can give the verdict instead, and the page says so. Work that was handed in must be judged: the quest cannot be taken back from under it.
+- **Limits on requests**: 5 an hour from one visitor (an IPv6 /64 is one), counted in memory only, and 50 waiting at once. The keeper can stop taking them at the desk. A declined request is forgotten after 30 days, one taken back at once. Under the P = NP switch none come in over a network.
+- **What the open board never shows**: who asked for a quest or how to reach them, which poster posted one, the words of a hand-in, or the account behind a name.
 - **The guild holds no Concierge logic.** A Concierge that posts here is a poster like any other: it keeps which ticket a quest came from, and the guild keeps nothing that leads back.
 
 ## An office's door
