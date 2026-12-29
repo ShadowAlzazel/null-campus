@@ -183,7 +183,7 @@
   fill($("q-deliver"), DELIVERS, "code");
   fill($("q-mode"), MODES, "claim");
 
-  const quest = (q) => text("span", "hint", `${q.id} · ${q.rank} ${q.mode} · ${q.deliver} · ${q.status}` + (q.winner ? ` · won by ${q.winner}` : ""));
+  const quest = (q) => text("span", "hint", `${q.id} · ${q.rank} ${q.mode} · ${q.deliver} · ${q.status}` + (q.winner ? ` · won by ${q.winner}` : "") + (q.asked_by ? ` · asked for by ${q.asked_by}` : ""));
 
   async function refresh() {
     if (!key) { show("lock", true); return; }
@@ -237,6 +237,7 @@
     if (answering.has(r.id)) return answering.get(r.id);
     const title = Object.assign(document.createElement("input"), { value: r.title, maxLength: 120, required: true });
     const brief = Object.assign(document.createElement("textarea"), { value: r.brief, maxLength: 4000, required: true });
+    const name = Object.assign(document.createElement("input"), { value: r.name, maxLength: 64, placeholder: "None" });
     const deliver = fill(document.createElement("select"), DELIVERS, r.deliver);
     const rank = fill(document.createElement("select"), ranks, "C");
     const hours = Object.assign(document.createElement("input"), { type: "number", min: 1, max: 720, value: 48, required: true });
@@ -251,12 +252,12 @@
       await call(`/api/keeper/requests/${r.id}/decline`, "POST", { note: note.value });
       await refresh();
     })));
-    form.append(field("Title", title), field("Brief", brief), terms, field("A note to them", note), buttons);
+    form.append(field("Title", title), field("Brief", brief), field("Name on the board", name), terms, field("A note to them", note), buttons);
     form.onsubmit = (event) => {
       event.preventDefault();
       act(async () => {
         await call(`/api/keeper/requests/${r.id}/approve`, "POST", {
-          title: title.value, brief: brief.value, deliver: deliver.value, rank: rank.value, hours: Number(hours.value), mode: mode.value, note: note.value,
+          title: title.value, brief: brief.value, deliver: deliver.value, rank: rank.value, hours: Number(hours.value), mode: mode.value, note: note.value, name: name.value,
         });
         await refresh();
       });
@@ -278,7 +279,8 @@
     $("requests").replaceChildren(...(state.requests.length ? state.requests.map((r) => {
       const row = document.createElement("div");
       row.className = "item";
-      row.append(text("span", "hint", `${r.name} · ${r.contact} · asked ${r.asked.replace("T", " ").slice(0, 16)} · ${r.status}`));
+      row.append(text("span", "hint", `${r.contact || r.name || "No name"} · asked ${r.asked.replace("T", " ").slice(0, 16)} · ${r.status}`));
+      if (r.ticket) row.append(text("span", "hint", "Their ticket:"), links([{ url: r.ticket }]));
       if (r.links.length) row.append(links(r.links));
       if (r.status === "waiting") { row.append(answer(r)); return row; }
       row.append(text("p", "", (r.quest ?? r).title));

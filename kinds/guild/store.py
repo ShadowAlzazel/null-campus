@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from building import data
-from kinds.exchange.store import BODY, TITLE, credit_of, iso, links_of, words
+from kinds.exchange.store import BODY, TITLE, iso, links_of, words
 
 RANKS = ("F", "E", "D", "C", "B", "A", "S", "SS", "SSS")
 DELIVERS = ("code", "drawing", "research", "other")
@@ -33,7 +33,7 @@ VERDICTS = ("accept", "reject")
 BRIEF = 4000
 MAX_HOLDS = 5
 LONGEST_HOURS = 24 * 30
-ASKER, CONTACT = 64, 200
+ASKER = 64
 MAX_WAITING = 50  # requests the keeper has not answered; past this, no more come in
 REQUESTS_PER_HOUR = 5  # from one visitor
 DECLINED_KEPT = 30 * 24 * 3600
@@ -54,6 +54,11 @@ def one_visitor(address: str) -> str:
     except ValueError:
         return address
     return str(ipaddress.ip_network((found, 64), strict=False)) if found.version == 6 else address
+
+
+def name_of(value) -> str:
+    """The name a request goes by on the board: any at all, never checked."""
+    return words(value, ASKER, "A name", required=False).replace("\n", " ")
 
 
 def _hash(token: str) -> str:
@@ -203,13 +208,14 @@ class Guild:
             self.taking = bool(taking)
             self._save()
 
-    def ask(self, visitor: str, name, contact, title, brief, deliver, links=None) -> str:
-        """Keep a request, and return its follow key. Only a hash of the key is kept, and nothing of the visitor."""
+    def ask(self, visitor: str, title, brief, deliver, name="", ticket="", links=None) -> str:
+        """Keep a request, and return its follow key. Only a hash of the key is kept, and nothing of the visitor.
+        ticket is a link kept as text for the keeper: nothing here opens it or looks it up."""
         if deliver not in DELIVERS:
             raise GuildError(f"deliver is one of {', '.join(DELIVERS)}.")
         request = {
-            "name": credit_of(words(name, ASKER, "Your name"), "Your name"),
-            "contact": words(contact, CONTACT, "How to reach you"), "title": words(title, TITLE, "A title"),
+            "name": name_of(name),
+            "ticket": links_of(ticket)[0]["url"] if ticket else "", "title": words(title, TITLE, "A title"),
             "brief": words(brief, BRIEF, "A brief"), "deliver": deliver, "links": links_of(links),
             "status": "waiting", "asked": self.clock(), "answered": None, "note": "", "quest": None,
         }
@@ -249,12 +255,16 @@ class Guild:
             raise GuildError(f"That request is {request['status']}, not {status}.", 409)
         return request
 
-    def approve(self, request_id: str, title, brief, deliver, rank, hours, mode, note="") -> dict:
-        """Put a request on the board, in the words the keeper settled on. Its links go with it."""
+    def approve(self, request_id: str, title, brief, deliver, rank, hours, mode, note="", name=None) -> dict:
+        """Put a request on the board, in the words the keeper settled on. Its links go with it. So does the name
+        whoever asked chose to show, unless the keeper changed it; one given with a contact was never for the board."""
         note = words(note, BODY, "A note", required=False)
         with self._lock:
             request = self._request(request_id, "waiting")
             quest = self._new(request_id, title, brief, deliver, rank, hours, mode, request["links"])
+            shown = ("" if request.get("contact") else request["name"]) if name is None else name_of(name)
+            if shown:
+                quest["asked_by"] = shown
             self.quests[quest["id"]] = quest
             request.update(status="approved", answered=self.clock(), note=note, quest=quest["id"])
             self._save()
@@ -300,8 +310,10 @@ class Guild:
             for request_id, held in sorted(self.requests.items(), key=lambda pair: pair[1]["asked"]):
                 if only and request_id != only:
                     continue
-                shown = {key: held[key] for key in ("name", "contact", "title", "brief", "deliver", "links", "status", "note")}
-                shown.update(asked=iso(held["asked"]), quest=None)
+                shown = {key: held[key] for key in ("name", "title", "brief", "deliver", "links", "status", "note")}
+                shown.update(ticket=held.get("ticket", ""), asked=iso(held["asked"]), quest=None)
+                if held.get("contact"):  # asked for before NUCA-15, when the name was for the keeper alone
+                    shown.update(name="", contact=f"{held['name']}, {held['contact']}")
                 if keeper:
                     shown["id"] = request_id
                 if held["quest"]:
@@ -420,7 +432,7 @@ def public(quest: dict, brief: bool = False, detail: bool = False) -> dict:
         "mode": quest["mode"], "hours": quest["hours"], "status": quest["status"], "posted": iso(quest["posted"]),
         "ends": iso(quest["ends"]) if quest["mode"] == "race" else None,
         "held_until": iso(quest["holder"]["until"]) if quest["holder"] else None,
-        "hand_ins": len(quest["hand_ins"]), "winner": (quest["winner"] or {}).get("name"),
+        "hand_ins": len(quest["hand_ins"]), "winner": (quest["winner"] or {}).get("name"), "asked_by": quest.get("asked_by"),
     }
     if brief or detail:
         shown.update(brief=quest["brief"], links=list(quest["links"]))

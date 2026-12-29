@@ -147,13 +147,13 @@ class Handler(BoardHandler):
             raise GuildError(f"This guild takes no requests over a network now. {pnp.SAID}", 403)
         body = self._fields()
         visitor = relay.visitor(self, self.building.identity().get("relay"), body=self.raw_body())
-        follow = self.guild.ask(visitor, *(body.get(key) for key in ("name", "contact", "title", "brief", "deliver", "links")))
+        follow = self.guild.ask(visitor, *(body.get(key) for key in ("title", "brief", "deliver", "name", "ticket", "links")))
         print("Someone asked for a quest. Answer it at the keeper's desk.", flush=True)
         self._json(201, {"follow": follow})
 
     def _answer(self, request: str, act: str, body: dict, keeper: bool = False) -> None:
         if act == "approve":
-            given = (body.get(key) for key in ("title", "brief", "deliver", "rank", "hours", "mode", "note"))
+            given = (body.get(key) for key in ("title", "brief", "deliver", "rank", "hours", "mode", "note", "name"))
             self._json(200, {"quest": self.guild.approve(request, *given)})
         elif act == "decline":
             self.guild.decline(request, body.get("note"))

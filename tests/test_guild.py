@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+from kinds.exchange.store import ExchangeError
 from kinds.guild.building import GUILD
 from kinds.guild.http import handler_for
 from kinds.guild.store import Guild, GuildError
@@ -97,7 +98,8 @@ class BoardTest(unittest.TestCase):
 class RequestTest(unittest.TestCase):
     """Anyone may ask for a quest; only the keeper puts it on the board."""
 
-    WANTED = ("Mira's game", "mira@example.net", "A walk cycle for a fox", "Eight frames, side view.", "drawing", ["https://example.net/fox.png"])
+    TICKET = "https://concierge.example.net/desk/#fox-game/chat/FOX-12"
+    WANTED = ("A walk cycle for a fox", "Eight frames, side view.", "drawing", "Mira", TICKET, ["https://example.net/fox.png"])
     SETTLED = ("A fox's walk cycle", "Eight frames, side view, 64 by 64.", "drawing", "D", 48, "claim")
 
     def setUp(self):
@@ -123,9 +125,33 @@ class RequestTest(unittest.TestCase):
         quest = self.guild.approve(request, *self.SETTLED, "Welcome.")
         shown = json.dumps([self.guild.listing(), self.guild.read(quest["id"])])
         self.assertIn("A fox's walk cycle", shown)
+        self.assertIn("Mira", shown)
         self.assertIn("https://example.net/fox.png", shown)
-        for hidden in ("Mira", "mira@", request, "Welcome."):
+        for hidden in ("FOX-12", request, "Welcome."):
             self.assertNotIn(hidden, shown)
+
+    def test_a_request_names_no_one_and_no_ticket_unless_told(self):
+        bare = self.guild.follower(self.guild.ask("203.0.113.9", "A fox", "It walks.", "drawing"))
+        for request, wanted in ((bare, ("", "")), (self.ask(), ("Mira", self.TICKET))):
+            shown = self.guild.asked(only=request)[0]
+            self.assertEqual((shown["name"], shown["ticket"]), wanted)
+        with self.assertRaisesRegex(ExchangeError, "http"):
+            self.guild.ask("203.0.113.9", "A fox", "It walks.", "drawing", "", "javascript:alert(1)")
+
+    def test_the_board_shows_the_name_the_keeper_let_through_or_none(self):
+        for given, wanted in ((None, "Mira"), ("Bel Viser", "Bel Viser"), ("", None)):
+            quest = self.guild.approve(self.ask(), *self.SETTLED, "", given)
+            self.assertEqual(self.guild.read(quest["id"])["asked_by"], wanted)
+        self.assertIsNone(self.guild.post({"id": "p_1"}, *self.SETTLED)["asked_by"])
+
+    def test_a_name_given_with_a_contact_stays_with_the_keeper(self):
+        request = self.ask()
+        self.guild.requests[request]["contact"] = "mira@example.net"
+        del self.guild.requests[request]["ticket"]
+        shown = self.guild.asked(only=request)[0]
+        self.assertEqual((shown["name"], shown["contact"]), ("", "Mira, mira@example.net"))
+        quest = self.guild.approve(request, *self.SETTLED)
+        self.assertNotIn("Mira", json.dumps(self.guild.read(quest["id"])))
 
     def test_a_request_is_answered_once(self):
         request = self.ask()
@@ -247,7 +273,7 @@ class DoorTest(unittest.TestCase):
         self.assertEqual([found["id"] for found in board["quests"]], [said["quest"]["id"]])
 
     def test_anyone_asks_from_outside_but_only_this_machines_keeper_answers(self):
-        wanted = {"name": "Mira", "contact": "mira@example.net", "title": "A fox", "brief": "It walks.", "deliver": "drawing"}
+        wanted = {"title": "A fox", "brief": "It walks.", "deliver": "drawing"}
         outside = {"X-Forwarded-For": "203.0.113.9"}
         status, said = self.ask("POST", "/q/requests", body=wanted, headers=outside)
         self.assertEqual(status, 201)

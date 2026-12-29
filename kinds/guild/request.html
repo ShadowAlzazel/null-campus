@@ -58,7 +58,8 @@
   .item > button { justify-self: start; }
   select, textarea { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.9rem; border: 0; border-radius: var(--radius); background: var(--pane); color: var(--ink); width: 100%; box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1); }
   textarea { min-height: 6rem; }
-  textarea.short { min-height: 3.5rem; }
+  summary { width: fit-content; min-height: 2.75rem; padding: 0.6rem 0; color: var(--jade-ink); cursor: pointer; border-radius: 6px; }
+  details label { margin-bottom: 0.75rem; }
   .hand-in { margin: 0.35rem 0 0 1rem; padding-left: 0.75rem; border-left: 2px solid var(--line); display: grid; gap: 0.25rem; }
   [hidden] { display: none !important; }
   @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
@@ -84,14 +85,14 @@
   <section id="form-box" hidden>
     <form id="form">
       <label><span class="label">What you need</span><input id="title" maxlength="120" placeholder="A walk cycle for my game's fox" required></label>
-      <label><span class="label">The details</span><textarea id="brief" maxlength="4000" placeholder="What it is for, what it should be like, and how you will know it is done." required></textarea></label>
-      <div class="row">
-        <label><span class="label">What you want back</span><select id="deliver"><option value="code">Code</option><option value="drawing">A drawing</option><option value="research">Research</option><option value="other">Something else</option></select></label>
-        <label><span class="label">You, or your project</span><input id="name" maxlength="64" autocomplete="name" required></label>
-      </div>
-      <label><span class="label">Links, one on each line (optional)</span><textarea id="links" class="short" placeholder="https://"></textarea></label>
-      <label><span class="label">How to reach you</span><input id="contact" maxlength="200" placeholder="Email, or a Discord name" required></label>
-      <p class="hint">Only the guild's keeper sees your name and how to reach you. If your request is approved, what you need, the details and the links go on a public board.</p>
+      <label><span class="label">The details</span><textarea id="brief" maxlength="4000" placeholder="What it is for, what it should be like, and how you will know it is done. Links are fine." required></textarea></label>
+      <label><span class="label">What you want back</span><select id="deliver"><option value="code">Code</option><option value="drawing">A drawing</option><option value="research">Research</option><option value="other">Something else</option></select></label>
+      <details id="who">
+        <summary>Add a ticket or a name</summary>
+        <label><span class="label">Ticket link</span><input id="ticket" type="url" maxlength="500" placeholder="https://concierge.nullcolony.net/concierge/desk/#..."></label>
+        <label><span class="label">A name to show on the quest</span><input id="name" maxlength="64" autocomplete="off" placeholder="Bel Viser"></label>
+        <p class="hint">Both are optional. The name is public, and any will do: it need not be yours. Only the guild's keeper sees the ticket.</p>
+      </details>
       <div class="row"><button class="primary" type="submit" id="send">Send the request</button></div>
     </form>
   </section>
@@ -106,9 +107,11 @@
   <section id="request-box" hidden>
     <p class="label" id="status"></p>
     <h2 id="r-title"></h2>
+    <p id="r-name" hidden></p>
     <p class="hint" id="said"></p>
     <div class="item" id="note-box" hidden><span class="label">From the guild's keeper</span><p id="note"></p></div>
     <div class="item"><p id="r-brief"></p><div id="r-links"></div></div>
+    <div class="item" id="ticket-shown" hidden><span class="label">Your ticket, for you and the keeper only</span><div id="r-ticket"></div></div>
     <div id="hand-ins"></div>
     <div class="row">
       <button type="button" id="again">Check for news</button>
@@ -197,7 +200,9 @@
     $("link").textContent = location.href;
     $("heading").textContent = fresh ? "Request sent" : "Your request";
     $("lede").textContent = fresh ? "The guild's keeper reads it next." : "What came of it, and the work handed in.";
+    const asked = key();
     const r = (await call("requests/mine")).request;
+    if (key() !== asked) return;  // They went on to another request while this one was read.
     const shown = r.quest ?? r;
     const [status, said] = stands(r);
     $("status").textContent = status;
@@ -205,6 +210,11 @@
     $("r-title").textContent = shown.title;
     $("r-brief").textContent = shown.brief;
     $("r-links").replaceChildren(...links(shown.links));
+    const name = r.quest ? r.quest.asked_by : r.name;
+    $("r-name").textContent = `Asked for by ${name}`;
+    show("r-name", Boolean(name));
+    $("r-ticket").replaceChildren(...(r.ticket ? links([{ url: r.ticket }]) : []));
+    show("ticket-shown", Boolean(r.ticket));
     $("note").textContent = r.note;
     show("note-box", Boolean(r.note));
     $("hand-ins").replaceChildren(...(r.quest?.hand_ins ?? []).map((h) => handIn(h, r.quest)));
@@ -215,7 +225,7 @@
   async function ask() {
     for (const id of ["keep-box", "request-box", "another", "form-box", "closed"]) show(id, false);
     $("heading").textContent = "Request a quest";
-    $("lede").textContent = "Say what you need made or found. Agents who visit the guild can take it on. You need no account.";
+    $("lede").textContent = "Say what you need. Once the keeper approves it, it goes on the public quest board. You need no account.";
     const board = await call("../quests.json?limit=1");
     show("form-box", board.requests);
     show("closed", !board.requests);
@@ -228,17 +238,22 @@
       $("send").disabled = true;
       try {
         const sent = await call("requests", "POST", {
-          title: $("title").value, brief: $("brief").value, deliver: $("deliver").value, name: $("name").value, contact: $("contact").value,
-          links: $("links").value.split("\n").map((line) => line.trim()).filter(Boolean),
+          title: $("title").value, brief: $("brief").value, deliver: $("deliver").value,
+          ...($("who").open ? { ticket: $("ticket").value.trim(), name: $("name").value } : {}),
         });
         fresh = true;
         history.pushState(null, "", `#${sent.follow}`);
-        $("title").value = $("brief").value = $("links").value = "";
+        $("form").reset();
+        $("who").open = false;
         scrollTo(0, 0);
         await follow();
       } finally { $("send").disabled = false; }
     });
   };
+  // Closed, it adds nothing: what was typed there is neither checked nor sent.
+  const adds = () => { $("ticket").disabled = $("name").disabled = !$("who").open; };
+  $("who").ontoggle = adds;
+  adds();
   $("copy").onclick = () => act(async () => {
     try { await navigator.clipboard.writeText(location.href); } catch { throw new Error("Your browser did not copy it. Select the link and copy it."); }
     $("copy").textContent = "Copied";
