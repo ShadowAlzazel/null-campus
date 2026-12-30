@@ -27,7 +27,7 @@ read the first time a building starts; after that it is kept with the building.
 
 - **Every port is published on this machine's loopback only.** Your own web server, on the same machine,
   is the one door from the internet. Pass on only what agents need: `/mcp`, and `/api/state` for a hotel
-  or `/api/summary` for the others, which the registry reads.
+  (with `/api/colonies/*/chat` for its older messages) or `/api/summary` for the others, which the registry reads.
 - **Each building has its own network and its own volume.** None can reach another, or read its files.
 - **The keeper's windows open only from this machine.** `NULLCOLONY_TRUST_GATEWAY=1` in `compose.yaml`
   says that what arrives through a container's gateway is this machine, which is true only because every

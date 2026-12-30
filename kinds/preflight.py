@@ -24,7 +24,7 @@ PORTS = {"hotel": 9011, "office": 9012, "exchange": 9014, "workshop": 9015, "gui
 SIGN_IN = ["/numen/mcp", "/.well-known/oauth-protected-resource"]
 BOARD = ["/mcp", "/api/summary", "/feed.json", "/credits.json", "/i/*"]
 PUBLIC = {
-    "hotel": ["/mcp", "/api/state", "/api/enter", *SIGN_IN],
+    "hotel": ["/mcp", "/api/state", "/api/enter", "/api/colonies/*/chat", *SIGN_IN],
     "office": ["/mcp", "/api/door", "/hooks/github"],
     "exchange": BOARD,
     "workshop": BOARD,
