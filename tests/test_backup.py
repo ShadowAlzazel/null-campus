@@ -18,6 +18,7 @@ import backup as command
 from building import backup
 from building.backup import BackupError
 from connectors import turso
+from kinds.hotel import kept
 from kinds.hotel.building import HOTEL
 from kinds.hotel.store import Store
 
@@ -76,7 +77,7 @@ class BackupCase(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
         self.key = backup.new_key()
-        self.store = Store(self.kept / "state.json")
+        self.store = Store(self.kept / "hotel_state.db")
         self.room = self.store.found("Garden", "Two lilies.")
 
     def turso(self, rows=450):
@@ -102,14 +103,13 @@ class ArchiveTest(BackupCase):
         made = backup.make(self.into, self.key)
         out = self.home / "out"
         backup.restore(made, self.key, out)
-        for name in ("state.json", "pads/one.pad"):
-            self.assertEqual((out / "kept" / name).read_bytes(), (self.kept / name).read_bytes())
-        self.assertEqual(Store(out / "kept" / "state.json").get(self.room.id).intent, "Two lilies.")
+        self.assertEqual((out / "kept" / "pads" / "one.pad").read_bytes(), bytes(range(256)))
+        self.assertEqual(Store(out / "kept" / "hotel_state.db").kept.state(), self.store.kept.state())
 
     def test_a_backup_shows_nothing_without_its_key(self):
         made = backup.make(self.into, self.key)
         self.assertNotIn(b"Garden", made.read_bytes())
-        self.assertNotIn(b"state.json", made.read_bytes())
+        self.assertNotIn(b"hotel_state", made.read_bytes())
         with self.assertRaisesRegex(BackupError, "does not open"):
             backup.check(made, backup.new_key())
 
@@ -127,7 +127,7 @@ class ArchiveTest(BackupCase):
         with self.assertRaisesRegex(BackupError, "state.json is damaged"):
             backup.make(self.into, self.key, keep=1)
         with self.assertRaisesRegex(BackupError, "register.db is damaged"):
-            (self.kept / "state.json").write_text("{}", encoding="utf-8")
+            (self.kept / "state.json").unlink()
             backup.make(self.into, self.key, {"register": b"not a database, though it is long enough to look like one" * 20})
         self.assertEqual(list(self.into.iterdir()), [good])
         self.assertEqual(backup.last_good(), START.isoformat())
@@ -161,10 +161,12 @@ class ArchiveTest(BackupCase):
 class DamagedHotelTest(BackupCase):
     def test_a_damaged_hotel_is_refused_and_left_as_it_is(self):
         damaged = '{"floors": ['
-        (self.kept / "state.json").write_text(damaged, encoding="utf-8")
-        with self.assertRaisesRegex(RuntimeError, "Restore it from a backup"):
-            Store(self.kept / "state.json")
-        self.assertEqual((self.kept / "state.json").read_text(encoding="utf-8"), damaged)
+        for name in ("hotel_state.db", "state.json"):
+            (self.kept / name).write_text(damaged, encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Restore it from a backup"):
+                Store(kept.find(self.kept))
+            self.assertEqual((self.kept / name).read_text(encoding="utf-8"), damaged)
+            (self.kept / name).unlink()
 
 
 class TursoTest(BackupCase):

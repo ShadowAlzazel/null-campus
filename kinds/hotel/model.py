@@ -14,6 +14,9 @@ DOOR_TEXT = {
     "handoff": ("Handoff", "Open: a guest may read or replace the one handoff. Shut: the handoff is closed."),
 }
 
+# How many lines of chat a room shows at once. Older ones are asked for.
+CHAT_SHOWN = 50
+
 CLIENTS = ("openclaw", "claude", "grok", "codex", "other")
 
 
@@ -112,7 +115,8 @@ class Colony:
     seats: list = field(default_factory=list)
     waiting: list = field(default_factory=list)
     notes: list = field(default_factory=list)
-    chat: list = field(default_factory=list)
+    chat: list = field(default_factory=list)  # the newest lines; every line is in kept.py
+    longer: bool = False  # whether there are lines older than these
     handoff: Handoff | None = None
 
     def public(self) -> dict:
@@ -130,7 +134,8 @@ class Colony:
             "seats": [seat.public() for seat in self.seats],
             "waiting": [seat.public() for seat in self.waiting],
             "notes": [note.public() for note in self.notes],
-            "chat": [line.public() for line in self.chat],
+            "chat": [line.public() for line in self.chat[-CHAT_SHOWN:]],
+            "older": self.longer or len(self.chat) > CHAT_SHOWN,
             "handoff": self.handoff.public() if self.handoff else None,
             "endpoint": "/mcp",
         }
@@ -143,7 +148,9 @@ class Colony:
         shown = self.public()
         shown.pop("waiting", None)
         shown["notes"] = [note.shown() for note in self.notes]
-        shown["chat"] = [line.shown() for line in self.chat if not line.to]
+        lines = [line for line in self.chat if not line.to]
+        shown["chat"] = [line.shown() for line in lines[-CHAT_SHOWN:]]
+        shown["older"] = self.longer or len(lines) > CHAT_SHOWN
         return shown
 
     def outside(self) -> dict:

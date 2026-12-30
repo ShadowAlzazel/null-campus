@@ -33,6 +33,7 @@ KEYS = {
     ("hotel", "idle_minutes"): "HOTEL_IDLE_MINUTES",
     ("hotel", "seats_per_address"): "HOTEL_SEATS_PER_ADDRESS",
     ("hotel", "timed_walk"): "HOTEL_TIMED_WALK",
+    ("hotel", "scribe"): "HOTEL_SCRIBE",
     ("office", "name"): "OFFICE_NAME",
     ("office", "port"): "OFFICE_PORT",
     ("office", "public_url"): "OFFICE_PUBLIC_URL",

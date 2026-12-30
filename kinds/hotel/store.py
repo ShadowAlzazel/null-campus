@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import secrets
 import threading
@@ -15,11 +14,12 @@ from engine import walk as walks
 from engine.graph import Graph
 from engine.verbs import Refused
 from engine.words import clip, slugify
-from kinds.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note, Seat, now
+from kinds.hotel.kept import Kept
+from kinds.hotel.model import CHAT_SHOWN, CLIENTS, DOORS, Colony, Floor, Handoff, Note, Seat, now
 
 MAX_SEATS = 12
 MAX_NOTES = 40
-MAX_CHAT = 40
+CHAT_HELD = 200  # lines a room holds in memory, for what is unread. Every line is kept.
 NOTE_LIMIT = 500
 CHAT_LIMIT = 280
 HANDOFF_LIMIT = 500
@@ -94,8 +94,8 @@ class Store:
         # walks: who is on their way, as {to, name, legs, started}. They hold no seat until they arrive.
         self.walks: dict[str, dict] = {}
         self._key_tries: dict[str, deque] = {}
-        if path and path.exists():
-            self._load(path)
+        self.kept = Kept(path)
+        self._load(self.kept.state(newest=CHAT_HELD + 1))
         if self._ensure():
             self._save()
 
@@ -104,12 +104,7 @@ class Store:
         """Walking takes time here."""
         return self.plan is not None
 
-    def _load(self, path: Path) -> None:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            # Never open an empty hotel over one that exists: the next save would write over it.
-            raise RuntimeError(f"{path} cannot be read. It holds every room, note and hotel ID. Restore it from a backup.") from exc
+    def _load(self, raw: dict) -> None:
         for item in raw.get("floors", []):
             floor = Floor(id=item["id"], name=item["name"], level=int(item.get("level") or 1))
             self.floors[floor.id] = floor
@@ -136,6 +131,7 @@ class Store:
                 colony.notes.append(Note(**note))
             for line in item.get("chat", []):
                 colony.chat.append(Note(**line))
+            self._hold(colony)
             hand = item.get("handoff")
             if hand:
                 colony.handoff = Handoff(**hand)
@@ -149,10 +145,8 @@ class Store:
                     table[key] = (colony_id, seat_id)
         self.walks = {key: walk for key, walk in (kept.get("walking") or {}).items() if walk.get("to") in self.colonies}
 
-    def _save(self) -> None:
-        if not self.path:
-            return
-        payload = {
+    def _save(self, room: str = "", line: dict | None = None) -> None:
+        self.kept.save({
             "floors": [floor.public() for floor in self._ordered_floors()],
             "colonies": [colony.public() for colony in self.colonies.values()],
             "hotel_ids": {
@@ -161,12 +155,7 @@ class Store:
                 "waiting": {key: list(value) for key, value in self.waiters.items()},
                 "walking": self.walks,
             },
-        }
-        # public() is the on-disk shape too.
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        tmp.replace(self.path)
+        }, room, line)
 
     def _id(self, prefix: str) -> str:
         return f"{prefix}_{secrets.token_hex(4)}"
@@ -935,12 +924,23 @@ class Store:
             if guest and not colony.doors.get("chat"):
                 raise ColonyError("The chat is shut.")
             reader = self._reader(colony, whispered) if whispered else None
-            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None, author=author, reader=reader)
+            # A longer id than the rest: a room keeps every line, and no two may share one.
+            line = Note(id=f"m_{secrets.token_hex(8)}", body=body, by=by, at=now(), to=whispered or None, author=author, reader=reader)
             colony.chat.append(line)
-            if len(colony.chat) > MAX_CHAT:
-                colony.chat = colony.chat[-MAX_CHAT:]
-            self._save()
+            self._hold(colony)
+            self._save(colony_id, line.public())
             return line
+
+    @staticmethod
+    def _hold(colony: Colony) -> None:
+        if len(colony.chat) > CHAT_HELD:
+            colony.chat, colony.longer = colony.chat[-CHAT_HELD:], True
+
+    def older_chat(self, colony_id: str, before: str) -> dict:
+        """The open lines of a room just before this one, and whether there are more."""
+        with self._lock:
+            lines, more = self.kept.older(colony_id, before, CHAT_SHOWN)
+        return {"chat": [Note(**line).shown() for line in lines], "older": more}
 
     def _reader(self, colony: Colony, name: str) -> str | None:
         """The hotel ID seated under this name. None for a seat placed from the window, which has none."""
