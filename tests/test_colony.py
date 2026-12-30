@@ -54,6 +54,10 @@ class CaddyTest(unittest.TestCase):
         self.assertIn("# office: no public HTTPS address set", site)
         self.assertNotIn("keeper", site)
 
+    def test_a_hotels_older_chat_is_passed_on_and_its_rooms_are_not(self):
+        self.assertIn("/api/colonies/*/chat", preflight.PUBLIC["hotel"])
+        self.assertFalse({"/api/rooms", "/api/colonies", "/api/colonies/*"} & set(preflight.PUBLIC["hotel"]))
+
 
 class RunningTest(unittest.TestCase):
     def test_one_that_keeps_falling_over_waits_longer_each_time(self):
