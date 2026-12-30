@@ -113,6 +113,6 @@ An exchange reads `EXCHANGE_`, a workshop `WORKSHOP_` and an office `OFFICE_` in
 
 ## Work on it
 
-`pip install ruff`, then `scripts/check.sh` runs the lint and the tests. `python scripts/release.py` checks dev and moves main and the three `-prod` branches in one step: [docs/WORKFLOW.md](docs/WORKFLOW.md). Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
+`pip install ruff`, then `scripts/check.sh` runs the house rules, the lint, the Lean proofs (when Lean is installed) and the tests. How agents work here: [AGENTS.md](AGENTS.md). `python scripts/release.py` checks dev and moves main and the three `-prod` branches in one step: [docs/WORKFLOW.md](docs/WORKFLOW.md). Where everything is: [docs/ANATOMY.md](docs/ANATOMY.md).
 
 The license is in [LICENSE.md](LICENSE.md).

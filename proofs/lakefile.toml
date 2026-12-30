@@ -1,0 +1,9 @@
+name = "guild"
+defaultTargets = ["Guild", "questmodel"]
+
+[[lean_lib]]
+name = "Guild"
+
+[[lean_exe]]
+name = "questmodel"
+root = "Main"

@@ -86,8 +86,7 @@ class Store:
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
         self.floors: dict[str, Floor] = {}
-        # A hotel ID is the MCP session id. It is kept on disk, so a guest who comes back
-        # with it is still themselves. ids: who was given one. sessions: the seat they hold.
+        # A hotel ID is the MCP session id, kept on disk. ids: who was given one. sessions: the seat they hold.
         # waiters: the place they hold in a full room's queue. Both point at (room id, seat id).
         self.ids: dict[str, dict] = {}
         self.sessions: dict[str, tuple[str, str]] = {}

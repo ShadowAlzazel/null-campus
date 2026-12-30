@@ -56,6 +56,8 @@ null-campus/
   templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel;
                    campus.sh and campus.pin, which pin null-campus in a campus's own repository
   window/          the keeper's window (Svelte), built into window/dist
+  proofs/          a Lean model of one guild quest, and what is proven of it (proofs/README.md)
+  scripts/         check.sh (done means RESULT PASS), release.py, and rules/: one checked house rule a file
   serve.py         starts a hotel, an exchange, a workshop, an office or a guild
   colony.py        runs several together, starts again one that stops, makes the daily backup, and prints their Caddy site
   backup.py        backups by hand: a key, make, check, restore (BACKUPS.md)
@@ -73,7 +75,7 @@ kinds ──▶ building
   └─────▶ connectors  (the office)
 ```
 
-`engine`, `building` and `connectors` know nothing of each other or of any kind. Nothing here imports null-colony. `tests/test_layers.py` holds this.
+`engine`, `building` and `connectors` know nothing of each other or of any kind. Nothing here imports null-colony. `scripts/rules/layers.py` holds this.
 
 `colony.py` starts each building as its own `serve.py`, so one that falls over takes no other with it.
 
