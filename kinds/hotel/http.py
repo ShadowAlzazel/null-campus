@@ -18,6 +18,7 @@ from building import data, passes, pnp, relay, signin
 from building.listen import BodyHandler, made_here
 from building.mcp import is_short
 from engine import graph
+from kinds.hotel import kept
 from kinds.hotel.building import HOTEL, PLAN, lobby_name, timed_walk
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import ColonyError, Store
@@ -41,7 +42,7 @@ MIME = {
 }
 
 STORE = Store(
-    data.path("state.json"),
+    kept.find(data.folder(), os.environ.get("HOTEL_SCRIBE", "")),
     lobby_name=lobby_name(HOTEL.identity()["name"]),
     idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
     seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
@@ -85,6 +86,10 @@ class Handler(BodyHandler):
         parts = self._parts()
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
             self._colony(parts[2])
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "chat":
+            before = (parse_qs(urlparse(self.path).query).get("before") or [""])[0]
+            self._colony(parts[2], before)
             return
         if signin.is_about(parts):
             why = signin.why_cannot(HOTEL)
@@ -365,7 +370,8 @@ class Handler(BodyHandler):
         query = parse_qs(urlparse(self.path).query)
         return (query.get("key") or [""])[0].strip()
 
-    def _colony(self, colony_id: str) -> None:
+    def _colony(self, colony_id: str, before: str | None = None) -> None:
+        """A room as whoever asks may see it, or with `before`, the chat that came before that line."""
         try:
             colony = STORE.get(colony_id)
             if not STORE.key_ok(colony, self._presented_key(), address=self._caller()):
@@ -373,6 +379,9 @@ class Handler(BodyHandler):
                 return
         except ColonyError as exc:
             self._json(exc.status, {"error": str(exc)})
+            return
+        if before is not None:
+            self._json(200, STORE.older_chat(colony_id, before))
             return
         self._json(200, colony.public() if self._keeper() else colony.inside())
 

@@ -42,13 +42,13 @@ them into its volume and it is the same building. Stop the process first; both u
 ```
 docker compose create --build hotel
 docker compose cp kept/hotel.json hotel:/data/hotel.json
-docker compose cp kept/state.json hotel:/data/state.json
+docker compose cp kept/hotel_state.db hotel:/data/hotel_state.db
 docker compose up -d hotel
 ```
 
 | Building | Its files |
 | --- | --- |
-| hotel | `hotel.json`, `state.json`, and `graph.json` if you drew your own |
+| hotel | `hotel.json`, `hotel_state.db` (`state.json` from a hotel older than the scribe), and `graph.json` if you drew your own |
 | office | `office.json`, `office.vault` |
 | exchange | `exchange.json`, `exchange_state.json` |
 | workshop | `workshop.json`, `workshop_state.json` |

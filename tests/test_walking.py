@@ -41,7 +41,7 @@ class WalkingTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def first_light(self):
-        return Store(Path(self.tmp.name) / "state.json", lobby_name="First Light Lobby",
+        return Store(Path(self.tmp.name) / "hotel_state.db", lobby_name="First Light Lobby",
                      plan=graph.load(PLAN), clock=self.clock, sleep=self.clock.sleep)
 
     def enter(self, name, store=None):
@@ -181,7 +181,7 @@ class AtOnceTest(unittest.TestCase):
     enter, call, text = WalkingTest.enter, WalkingTest.call, WalkingTest.text
 
     def first_light(self):
-        return Store(Path(self.tmp.name) / "state.json", lobby_name="First Light Lobby", clock=self.clock, sleep=self.clock.sleep)
+        return Store(Path(self.tmp.name) / "hotel_state.db", lobby_name="First Light Lobby", clock=self.clock, sleep=self.clock.sleep)
 
     def test_go_then_chat_in_one_batch(self):
         alo = self.enter("Alo")

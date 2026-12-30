@@ -14,7 +14,7 @@ from tests.test_doors import refusal
 class ColonyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
-        self.store = Store(Path(self.tmp.name) / "state.json")
+        self.store = Store(Path(self.tmp.name) / "hotel_state.db")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -278,7 +278,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(wing.level, 3)
 
     def test_the_lobby_takes_the_hotel_name_and_stays(self):
-        store = Store(Path(self.tmp.name) / "named.json", lobby_name="First Light Lobby")
+        store = Store(Path(self.tmp.name) / "named.db", lobby_name="First Light Lobby")
         lobby = store.get(store.lobby_id())
         self.assertEqual(lobby.name, "First Light Lobby")
         with self.assertRaises(ColonyError):
@@ -546,7 +546,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(placed.via, "window")
 
     def test_one_address_does_not_fill_the_hotel(self):
-        store = Store(Path(self.tmp.name) / "capped.json", seats_per_address=2)
+        store = Store(Path(self.tmp.name) / "capped.db", seats_per_address=2)
         first = self.enter("claude-code", "203.0.113.7", store)
         store.ids[first]["active"] -= 100
         second = self.enter("Anthropic", "203.0.113.7", store)

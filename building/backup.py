@@ -16,11 +16,11 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from building import data
+from building import data, scribe
 
 NOTE = "backup.json"  # in the data folder: when the last good backup was made
 NAME = re.compile(r"null-campus-\d{8}T\d{6}Z\.backup")
-SKIPPED = re.compile(r"\.tmp$|\.log(\.\d+)?$")
+SKIPPED = re.compile(r"\.tmp$|\.log(\.\d+)?$|\.db-(journal|wal|shm)$")
 KEEP = 30
 
 
@@ -44,12 +44,28 @@ def _lock(key: str):
 
 
 def kept_files(folder: Path) -> dict[str, bytes]:
-    """What is in the data folder, by its path there. Each file is replaced whole, so it is read whole."""
+    """What is in the data folder, by its path there. Each is replaced whole, so it is read whole; a database is copied."""
     found = {}
     for file in sorted(folder.rglob("*")):
         if file.is_file() and not file.is_symlink() and file.name != NOTE and not SKIPPED.search(file.name):
-            found[f"kept/{file.relative_to(folder).as_posix()}"] = file.read_bytes()
+            read = _read_database if file.suffix == ".db" else Path.read_bytes
+            found[f"kept/{file.relative_to(folder).as_posix()}"] = read(file)
     return found
+
+
+def _read_database(file: Path) -> bytes:
+    """A database as it stood at one moment, though its building may be writing to it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / file.name
+        source, into = sqlite3.connect(file), sqlite3.connect(copy)
+        try:
+            source.backup(into)
+        except sqlite3.Error as exc:
+            raise BackupError(f"{file.name} is damaged: {exc}") from exc
+        finally:
+            source.close()
+            into.close()
+        return copy.read_bytes()
 
 
 def _open(path: Path, key: str) -> zipfile.ZipFile:
@@ -78,6 +94,13 @@ def check(path: Path, key: str) -> list[str]:
                 copy = Path(tmp) / "checked.db"
                 copy.write_bytes(content)
                 _sound(copy, name)
+            elif name.endswith(".jsonl"):
+                copy = Path(tmp) / "checked.jsonl"
+                copy.write_bytes(content)
+                try:
+                    scribe.open_book(copy).close()
+                except scribe.ScribeError as exc:
+                    raise BackupError(f"{name} is damaged: a line of it is not JSON.") from exc
     return names
 
 

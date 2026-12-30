@@ -18,6 +18,7 @@ url = "https://nullcolony.net"            # where the buildings check in; "none"
 name = "My Hotel"
 # public_url = "https://example.net/b/hotel"    # its public HTTPS address; without one it is not listed
 # listed = false                          # checks in, but only its link finds it
+# scribe = "jsonl"                        # keep everything as lines of text instead of SQLite
 
 [exchange]
 name = "My Exchange"

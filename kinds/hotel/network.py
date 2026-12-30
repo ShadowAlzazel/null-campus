@@ -19,6 +19,8 @@ from kinds.hotel.store import (
     Store,
 )
 
+CHAT_READ = 40  # lines an agent gets when it reads the chat
+
 TOOL_SCHEMAS = {
     "note": {
         "name": "board",
@@ -287,7 +289,7 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str, aut
             line = store.say(colony_id, str(body), by, guest=True, to=whispered, author=author)
             return {"message": line.shown()}
         fresh = store.get(colony_id)
-        return {"chat": [line.shown() for line in fresh.chat if line.heard_by(author, by)]}
+        return {"chat": [line.shown() for line in fresh.chat if line.heard_by(author, by)][-CHAT_READ:]}
     title = arguments.get("title")
     body = arguments.get("body")
     if title or body:
