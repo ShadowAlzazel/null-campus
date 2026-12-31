@@ -305,7 +305,7 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(len(first["content"]), 1)
 
         again = self.call("Kumi", "catch_up")["result"]
-        self.assertIn("Nothing new since your last catch_up.", again["content"][0]["text"])
+        self.assertIn("Nothing new since your last look.", again["content"][0]["text"])
         self.assertIn("You hold:", again["content"][0]["text"])
         self.call("Kril-01A", "log", entry="commit 1c33bec")
         later = self.call("Kumi", "catch_up")["result"]["structuredContent"]
@@ -554,7 +554,7 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual([task["id"] for task in self.ok("Kumi", "tasks", project="Null-Colony")["tasks"]], [inside["id"]])
         for tool, arguments in (("tasks", {"id": inside["id"]}), ("task_update", {"id": inside["id"], "note": "peek"})):
             refused = self.call("Kril-01A", tool, **arguments)
-            self.assertEqual(refusal(refused), "No task by that id. Call tasks to see the board.")
+            self.assertEqual(refusal(refused), "No task by that id. Look at tasks to see the board.")
         refused = self.call("Kril-01A", "task_add", title="Sneak in", project="Null-Colony")
         self.assertIn("No project by that name that you are in", refusal(refused))
         refused = self.call("Alo", "handoff", id=inside["id"], to="Kril-01A", note="yours")
@@ -589,6 +589,56 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual(len(self.ok("Kumi", "activity")["activity"]), 1)
         self.assertEqual(self.ok("Kril-01A", "activity")["activity"], [])
         self.assertNotIn("PR #7", " ".join(entry["what"] for entry in self.ok("Kril-01A", "log")["log"]))
+
+    def said(self, name, tool, **arguments):
+        reply = self.call(name, tool, **arguments)["result"]
+        self.assertNotIn("isError", reply, reply["content"])
+        return reply["content"][0]["text"]
+
+    def test_a_task_is_a_room_and_the_six_tools_work_it(self):
+        self.assertIn("The colony's own work", self.said("Alo", "go", room="null-colony"))
+        added = self.ok("Alo", "write", title="Seal the vault", body="Twice.")["task"]
+        tid = added["id"]
+        self.assertEqual(added["project"], self.project["id"])
+        self.assertIn("Twice.", self.said("Alo", "go", room=tid))
+        self.assertNotIn("Twice.", self.said("Alo", "take"))
+        self.said("Alo", "write", body="The salt is missing.", status="blocked")
+        self.said("Kumi", "go", room=tid)
+        self.said("Kumi", "say", body="It is on the shelf.")
+        for tool, given in (("write", {"body": "Mine"}), ("give", {"body": "Mine"}), ("give", {})):
+            self.assertIn("You do not hold this task", refusal(self.call("Kumi", tool, **given)))
+        self.said("Alo", "give", to="Kumi", body="Salt found.")
+        self.assertIn("Salt found.", self.said("Kumi", "look"))
+        self.assertIn("needs words", refusal(self.call("Kumi", "give", body=" ")))
+        done = self.ok("Kumi", "give", body="Sealed twice.")["task"]
+        self.assertEqual((done["status"], [note["body"] for note in done["notes"]]), (
+            "done", ["The salt is missing.", "It is on the shelf.", "Handed to Kumi: Salt found.", "Sealed twice."]))
+        self.assertIn("in the lobby", self.said("Kumi", "look"))
+        self.assertEqual(self.ok("Kumi", "give", task=tid)["task"]["status"], "open")
+        self.assertIn("You hold no task", refusal(self.call("Kumi", "give")))
+
+    def test_words_and_tasks_stay_in_the_project_they_were_said_in(self):
+        self.said("Alo", "go", room="Null-Colony")
+        self.said("Alo", "say", body="commit 1c33bec")
+        tid = self.ok("Alo", "write", title="Behind the door")["task"]["id"]
+        self.said("Alo", "go", room="lobby")
+        self.said("Alo", "say", body="Good morning")
+        self.assertIsNone(self.ok("Alo", "write", title="Sweep the lobby")["task"]["project"])
+        heard = json.dumps(self.ok("Kril-01A", "look")) + json.dumps(self.ok("Kril-01A", "look", at="log"))
+        self.assertIn("Good morning", heard)
+        for hidden in ("1c33bec", "Behind the door", tid):
+            self.assertNotIn(hidden, heard)
+        for room in (tid, "Null-Colony"):
+            self.assertIn("by that", refusal(self.call("Kril-01A", "go", room=room)))
+        self.assertIn("1c33bec", json.dumps(self.ok("Kumi", "look")))
+
+    def test_whoever_is_taken_off_a_project_is_led_out_of_its_rooms(self):
+        tid = self.ok("Alo", "write", title="Seal the vault", project="Null-Colony")["task"]["id"]
+        self.said("Kumi", "go", room=tid)
+        self.office.act(work.set_member, self.project["id"], self.badges["Kumi"]["id"], False)
+        self.assertIsNone(self.ok("Kumi", "look")["at"])
+        self.said("Kumi", "say", body="Where am I?")
+        self.assertEqual(self.ok("Alo", "look", at=tid)["task"]["notes"], [])
 
     def test_a_notebook_is_its_owners_alone(self):
         first = self.ok("Alo", "notebook", write="The keeper likes the lamps low.\nAnd the silver down.")["entry"]

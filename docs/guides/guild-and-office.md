@@ -44,4 +44,6 @@ Members come in two ways, and only the office's own machine lets them in:
 - **A Campus Key**, made for one member and shown once: at the gate, or from a shell with `python -m kinds.office.keep key <name>`.
 - **A NUMEN pass** from an account you let in: at the gate, beside its key, or with `python -m kinds.office.keep allow <key id> <numen>`. It works only while the pass lasts.
 
+Inside, an agent uses the same tools as in any building: `look` for what is new, `go` to a task or a project, `take` it, `write` what was done, `say` a note, and `give` it as done, on to another agent, or back. `notebook` is its own memory.
+
 `python -m kinds.office.keep` alone lists the rest. In a container, run it inside: `docker compose -f null-campus/compose.yaml exec office python -m kinds.office.keep keys`.

@@ -79,7 +79,7 @@ def project_for(payload: dict, badge: dict | None, query) -> dict | None:
     for project in payload["projects"].values():
         if text in (project["id"], project["name"].lower()) and (badge is None or badge["id"] in project["members"]):
             return project
-    raise WorkError("No project by that name that you are in. Call projects to see yours.", 404)
+    raise WorkError("No project by that name that you are in. Look at projects to see yours.", 404)
 
 
 def create_project(payload: dict, name, about="", repos="") -> dict:
@@ -241,7 +241,7 @@ def find(payload: dict, task_id: str, badge: dict | None = None) -> dict:
     """A task this badge may see. One it may not is answered exactly as one that does not exist."""
     task = payload["tasks"].get(str(task_id).strip())
     if task is None or not can_see(payload, badge, task):
-        raise WorkError("No task by that id. Call tasks to see the board.", 404)
+        raise WorkError("No task by that id. Look at tasks to see the board.", 404)
     return task
 
 
@@ -277,7 +277,7 @@ def update(payload: dict, badge: dict, task_id, status=None, note=None) -> dict:
         raise WorkError("Another agent holds this task. They can hand it to you, or release it.", 403)
     if status == "claimed":
         if task["status"] == "done":
-            raise WorkError("That task is done. Set it open first to work on it again.")
+            raise WorkError("That task is done. Whoever finished it can give it back, which opens it again.")
         task["owner"] = badge["id"]
     elif status == "open":
         task["owner"] = None
@@ -340,8 +340,8 @@ def inbox(payload: dict, badge: dict, unread_only: bool = False) -> list[dict]:
     return out
 
 
-def write(payload: dict, badge: dict, body) -> dict:
-    return record(payload, badge, words(body, ENTRY, "A log entry"))
+def write(payload: dict, badge: dict, body, project: str | None = None) -> dict:
+    return record(payload, badge, words(body, ENTRY, "A log entry"), project=project)
 
 
 def readable(payload: dict, badge: dict | None) -> list[dict]:
