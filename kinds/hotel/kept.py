@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from itertools import islice
@@ -30,19 +29,14 @@ def _records(state: dict) -> dict:
     return found
 
 
+def _moved(state: dict) -> tuple[dict, list]:
+    said = [(f"room:{room['id']}", line) for room in state.get("colonies") or [] for line in room.get("chat") or []]
+    return _records(state), said
+
+
 def find(folder: Path, ending: str = "") -> Path:
     """Where the hotel's book is. The first time, all of state.json is copied into it, and state.json is left alone."""
-    path, old = scribe.find(folder, STEM, ending), folder / OLD
-    if path.exists() or not old.exists():
-        return path
-    try:
-        state = json.loads(old.read_text(encoding="utf-8"))
-        said = [(f"room:{room['id']}", line) for room in state.get("colonies") or [] for line in room.get("chat") or []]
-        records = _records(state)
-    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
-        raise RuntimeError(f"{old} cannot be read. It holds every room, note and hotel ID. Restore it from a backup.") from exc
-    scribe.make(path, records, said)
-    return path
+    return scribe.move_in(folder, STEM, ending, folder / OLD, _moved)
 
 
 class Kept:
@@ -74,16 +68,13 @@ class Kept:
 
 def back(folder: Path, ending: str = "") -> str:
     """Write state.json from the book and set the book aside, so the version before the scribe can start."""
-    path, old = scribe.find(folder, STEM, ending), folder / OLD
+    path = scribe.find(folder, STEM, ending)
     if not path.exists():
         return f"There is no {path}. Nothing was changed."
     kept = Kept(path)
     state = kept.state()
     kept.scribe.close()
-    if old.exists():
-        scribe.aside(old)
-    data.write_json(old, state, indent=2)
-    return f"{old} is written, with every line of chat. The book is set aside as {scribe.aside(path).name}."
+    return scribe.back(path, folder / OLD, state)
 
 
 if __name__ == "__main__":

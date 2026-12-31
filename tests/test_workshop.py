@@ -37,8 +37,8 @@ class ClassesTest(unittest.TestCase):
     def test_a_workshop_keeps_its_own_files_beside_an_exchange(self):
         with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
             workshop, exchange = Workshop(), Exchange()
-            self.assertEqual((workshop.kept, workshop.state), ("workshop.json", "workshop_state.json"))
-            self.assertEqual((exchange.kept, exchange.state), ("exchange.json", "exchange_state.json"))
+            self.assertEqual((workshop.kept, workshop.state), ("workshop.json", "workshop_state"))
+            self.assertEqual((exchange.kept, exchange.state), ("exchange.json", "exchange_state"))
             mine, theirs = workshop.identity(), exchange.identity()
             self.assertEqual((mine["name"], theirs["name"]), ("Fang and Fox", "The Exchange"))
             self.assertTrue(mine["id"].startswith("w_") and theirs["id"].startswith("x_"))
@@ -56,7 +56,7 @@ class AboutToolTest(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.board = Board(Path(self.tmp.name) / "workshop_state.json")
+        self.board = Board(Path(self.tmp.name) / "workshop_state.db")
 
     def rpc(self, building, method, ident=None, params=None):
         return handle(self.board, "Fang and Fox", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
@@ -92,7 +92,7 @@ class AboutToolTest(unittest.TestCase):
 
 class SummaryTest(unittest.TestCase):
     def serve(self, building, tmp):
-        board = Board(Path(tmp) / building.state)
+        board = Board(Path(tmp) / f"{building.state}.db")
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(board, building))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -122,7 +122,7 @@ class KeeperTest(unittest.TestCase):
         with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX,
                                                                         "WORKSHOP_KEEPER_PUBLIC": self.public}, clear=True):
             building = Workshop()
-            board = Board(Path(tmp) / building.state)
+            board = Board(Path(tmp) / f"{building.state}.db")
             server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(board, building))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.addCleanup(server.server_close)
@@ -160,7 +160,7 @@ class KeeperTest(unittest.TestCase):
         # Without a public half, nothing from afar is taken, signed or not.
         with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
             building = Workshop()
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Board(Path(tmp) / building.state), building))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Board(Path(tmp) / f"{building.state}.db"), building))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.addCleanup(server.server_close)
             self.addCleanup(server.shutdown)
@@ -173,7 +173,7 @@ class KeeperTest(unittest.TestCase):
     def test_the_keeper_works_from_a_shell_on_this_machine(self):
         with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
             building = Workshop()
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Board(Path(tmp) / building.state), building))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Board(Path(tmp) / f"{building.state}.db"), building))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.addCleanup(server.server_close)
             self.addCleanup(server.shutdown)

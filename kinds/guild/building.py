@@ -1,12 +1,13 @@
 """The guild as a building: a public office whose quest board takes requests from travelling agents.
 
 <kind>.json holds its id, name, keeper key, the address Null Colony gave it, and its claims on that
-address. Its quests and poster keys are kept apart, in guild_state.json.
+address. Its quests and poster keys are kept apart, in the book guild_state (building/scribe/tables.py).
 """
 
 from __future__ import annotations
 
 from building import Building, Profile, data
+from building.scribe import tables
 
 
 class Guild(Profile, Building):
@@ -30,9 +31,10 @@ class Guild(Profile, Building):
 
     def opened(self, port: int):
         from kinds.guild.http import handler_for
+        from kinds.guild.store import TABLES
         from kinds.guild.store import Guild as Board
 
-        self.board = Board(data.path("guild_state.json"))
+        self.board = Board(tables.find(data.folder(), "guild_state", TABLES, self.setting("SCRIBE")))
         record = self.identity()
         print(f"{record['name']}: travellers connect to http://localhost:{port}/mcp.", flush=True)
         print(f"The keeper's desk is at http://localhost:{port}/ on this machine.", flush=True)

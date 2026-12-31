@@ -12,9 +12,11 @@ copy jsonl.py. tests/test_scribe.py then tries it like the others.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from building import data
 from building.scribe.book import Book, ScribeError
 from building.scribe.jsonl import Jsonl
 from building.scribe.sqlite import Sqlite
@@ -22,7 +24,7 @@ from building.scribe.sqlite import Sqlite
 FORMATS: dict[str, type[Book]] = {".db": Sqlite, ".jsonl": Jsonl}
 DEFAULT = ".db"
 
-__all__ = ["DEFAULT", "FORMATS", "Book", "Scribe", "ScribeError", "aside", "copy", "find", "make", "open_book"]
+__all__ = ["DEFAULT", "FORMATS", "Book", "Scribe", "ScribeError", "aside", "back", "copy", "find", "make", "move_in", "open_book"]
 
 
 def _format(path: Path) -> type[Book]:
@@ -86,6 +88,28 @@ def find(folder: Path, stem: str, ending: str = "") -> Path:
         copy(there[0], path)
         aside(there[0])
     return path
+
+
+def move_in(folder: Path, stem: str, ending: str, old: Path, read: Callable[[dict], tuple[dict, list]]) -> Path:
+    """Where a building's book is. The first time, its old JSON file is copied into it, and is left alone.
+    `read` makes records and lines of what that file held."""
+    path = find(folder, stem, ending)
+    if path.exists() or not old.exists():
+        return path
+    try:
+        records, said = read(json.loads(old.read_text(encoding="utf-8")))
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        raise RuntimeError(f"{old} cannot be read, and holds all this building keeps. Restore it from a backup.") from exc
+    make(path, records, said)
+    return path
+
+
+def back(path: Path, old: Path, state: dict) -> str:
+    """Write the old JSON file again from a closed book, and set the book aside, for the version before the scribe."""
+    if old.exists():
+        aside(old)
+    data.write_json(old, state, indent=2)
+    return f"{old} is written, with everything the book holds. The book is set aside as {aside(path).name}."
 
 
 class Scribe:

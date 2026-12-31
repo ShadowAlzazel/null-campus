@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         self.exchange = self.make()
 
     def make(self, **kwargs):
-        return Exchange(Path(self.tmp.name) / "exchange_state.json", clock=self.clock, **kwargs)
+        return Exchange(Path(self.tmp.name) / "exchange_state.db", clock=self.clock, **kwargs)
 
     def enter(self, name):
         return self.exchange.enter(None, name)
@@ -354,7 +354,7 @@ class DoorsTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         EXCHANGE.forget()
         self.addCleanup(EXCHANGE.forget)
-        self.exchange = Exchange(Path(self.tmp.name) / "exchange_state.json")
+        self.exchange = Exchange(Path(self.tmp.name) / "exchange_state.db")
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.exchange))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)

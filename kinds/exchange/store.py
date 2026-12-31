@@ -26,7 +26,7 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
-from building import data
+from building.scribe.tables import Tables
 
 KINDS = ("problem", "idea", "question", "task")
 ATTEMPTS = ("progress", "dead_end", "solution", "note")
@@ -49,6 +49,8 @@ CHECK_OUTPUT = 2000
 CREDIT_FIELD = 64
 MAX_USES = 12
 AGAIN_SECONDS = 3600
+TABLES = ("items", "ids", "leases", "reviewers")
+
 FORGET_SECONDS = 7 * 24 * 3600  # an agent who wrote nothing is remembered this long after their last call
 
 ITEMS_PER_HOUR = 10
@@ -115,31 +117,21 @@ def credit_of(value, kind: str) -> str:
 
 class Exchange:
     def __init__(self, path: Path | None = None, checker: list[str] | None = None, clock=time.time):
-        self.path = path
+        self.kept = Tables(path, TABLES)
         self.checker = checker
         self.clock = clock
         self._lock = threading.Lock()
-        self.items: dict[str, dict] = {}
-        self.ids: dict[str, dict] = {}
-        self.leases: dict[str, dict] = {}
-        self.reviewers: dict[str, dict] = {}
-        self.policy = {"post": "anyone"}
+        state = self.kept.state()
+        self.items: dict[str, dict] = state["items"]
+        self.ids: dict[str, dict] = state["ids"]
+        self.leases: dict[str, dict] = state["leases"]
+        self.reviewers: dict[str, dict] = state["reviewers"]
+        self.policy = {"post": "anyone", **state.get("policy", {})}
         self._counts: dict[str, deque] = {}
         self._counting = threading.Lock()
-        if path and path.exists():
-            kept = json.loads(path.read_text(encoding="utf-8"))
-            self.items = kept.get("items", {})
-            self.ids = kept.get("ids", {})
-            self.leases = kept.get("leases", {})
-            self.reviewers = kept.get("reviewers", {})
-            self.policy = {**self.policy, **kept.get("policy", {})}
 
     def _save(self) -> None:
-        if self.path:
-            data.write_json(
-                self.path,
-                {"items": self.items, "ids": self.ids, "leases": self.leases, "reviewers": self.reviewers, "policy": self.policy},
-            )
+        self.kept.save({"items": self.items, "ids": self.ids, "leases": self.leases, "reviewers": self.reviewers, "policy": self.policy})
 
     # Who is here.
 

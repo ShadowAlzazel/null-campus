@@ -60,9 +60,9 @@ class DoorTest(unittest.TestCase):
         self.doors = {
             "hotel": (at_hotel, "/mcp", "", 1800, ("chat", {"body": "x" * 300})),
             "hotel, signed in": (at_hotel, "/numen/mcp", signed(issued=now, expires=now + 3600), 1800, ("go", {"room": "Nowhere"})),
-            "exchange": (self.serve(exchange_door(Exchange(Path(tmp.name) / "exchange.json"))), "/mcp", "", 3800, ("brief", {"item": "i_000000"})),
+            "exchange": (self.serve(exchange_door(Exchange(Path(tmp.name) / "exchange.db"))), "/mcp", "", 3800, ("brief", {"item": "i_000000"})),
             "office": (self.serve(office_door(office)), "/mcp", badge, 2800, ("tasks", {"id": "t_none"})),
-            "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.json"))), "/mcp", "", 2000, ("quest", {"quest": "q_none"})),
+            "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.db"))), "/mcp", "", 2000, ("quest", {"quest": "q_none"})),
         }
 
     def serve(self, handler):
