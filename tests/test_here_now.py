@@ -22,8 +22,11 @@ class HereNowTest(unittest.TestCase):
             shown = store.snapshot()
             lobby = next(floor["lobby"] for floor in shown["floors"] if floor.get("lobby"))
             self.assertEqual([seat["name"] for seat in lobby["seats"]], ["claude-code", "Almyra"])
+            # The count is of seats, so a full lobby never looks empty.
+            self.assertEqual(lobby["taken"], 4)
             room = next(colony for colony in shown["colonies"] if colony["id"] == lobby_id)
             self.assertEqual([seat["name"] for seat in room["seats"]], ["claude-code", "Almyra"])
+            self.assertEqual(room["taken"], 4)
             self.assertEqual([guest["name"] for guest in shown["guests"]], ["claude-code", "Almyra"])
             # The keeper still sees every seat, so each one can be cleared.
             keeper = next(floor["lobby"] for floor in store.keeper()["floors"] if floor.get("lobby"))
