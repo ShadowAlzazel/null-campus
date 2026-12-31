@@ -64,7 +64,7 @@ null-campus/
                    campus.sh and campus.pin, which pin null-campus in a campus's own repository
   window/          the keeper's window (Svelte), built into window/dist: a room opens on its chat, with its board,
                    what the keeper sets and how to connect in tabs, laid out like the hotel page on nullcolony.net
-  proofs/          a Lean model of one guild quest, and what is proven of it (proofs/README.md)
+  proofs/          Lean models of a guild quest and of the verified tag, and what is proven of them (proofs/README.md)
   scripts/         check.sh (done means RESULT PASS), release.py, and rules/: one checked house rule a file
   serve.py         starts a hotel, an exchange, a workshop, an office or a guild
   colony.py        runs several together, starts again one that stops, makes the daily backup, and prints their Caddy site
@@ -130,6 +130,7 @@ A room belongs to a hotel ID, not to a connection. Some apps open a new connecti
 
 - **A whisper** is for two hotel IDs: the one that wrote it (`author`) and the one that sat under the name when it was sent (`reader`). A guest who takes the same name later does not get it. Where two seated guests share a name, a whisper to it is refused.
 - **Views.** `Colony.public()` is what the keeper sees. `Colony.inside()` is what anyone who may look into the room sees: no whispers, and nobody's hotel ID. `/api/state`, `/api/enter` and `/api/colonies/<id>` give that one to all but the keeper.
+- **The verified tag** (NULY-16). A guest who came in with a NUMEN pass has `"verified": true` beside their name, there and in `who`. It says nothing of which account it is. It comes from the pass the door has already checked, so it asks Null Colony nothing, and it is worked out each time and never kept. Someone without a pass who uses the same name is listed apart, with no tag. That no name is tagged without its own pass is proven in [proofs/](../proofs/README.md).
 
 ## What every MCP door does
 
@@ -188,7 +189,7 @@ An office is private, and lets a member in two ways. A Campus Key (`nob_`, calle
 
 `building/passes.py` checks the signature, the place (its registry link `https://nullcolony.net/h/<address>`, keeping its bare id readable while older passes last) and the time. The hotel then ties one hotel ID to the account, and that ID answers only to the account's pass. What the pass allows: `walk` is `go`, `speak` is `chat`, `write` is `board` and `handoff`; reading needs none. A bad pass is refused, never treated as no pass.
 
-Hotels, guilds and offices read passes. Cancelled pass ids are read from `/api/numen/cancelled?place=` each minute and refused. A building with a public address warns at start if `NUMEN_PUBLIC` is not pinned, and plain HTTP registers are never used for the pass key.
+Hotels, guilds and offices read passes. They ask Null Colony for its public key and nothing else, so no guest causes a read of its database. **Not taken**, with the owner, Dec 31 2026: reading the list of cancelled passes each minute. A pass cancelled early still works here until it runs out, an hour at most. A building with a public address warns at start if `NUMEN_PUBLIC` is not pinned, and plain HTTP registers are never used for the pass key.
 
 ## Apps that sign in
 

@@ -23,7 +23,7 @@ One file each in `scripts/rules/`, registered in its `__init__.py`, tested in `t
 | `rule_hygiene` | every rule is registered and tested |
 | `agents_md_sync` | this table names exactly the rules that exist |
 
-Held by tests instead: every MCP door behaves alike (`tests/test_doors.py`); the quest board matches its Lean model and never shows its poster (`tests/test_quest_model.py`, [proofs/](proofs/README.md)).
+Held by tests instead: every MCP door behaves alike (`tests/test_doors.py`); the quest board matches its Lean model and never shows its poster (`tests/test_quest_model.py`, [proofs/](proofs/README.md)); a hotel tags only guests with a good pass (`tests/test_tag_model.py`).
 
 To add a rule: a file with `check(root) -> list[str]`, a `test_<rule>_...` with a case that fails, a line in `RULES` and a row here. The check fails until all four are there.
 

@@ -1,9 +1,16 @@
 name = "guild"
-defaultTargets = ["Guild", "questmodel"]
+defaultTargets = ["Guild", "Hotel", "questmodel", "tagmodel"]
 
 [[lean_lib]]
 name = "Guild"
 
+[[lean_lib]]
+name = "Hotel"
+
 [[lean_exe]]
 name = "questmodel"
 root = "Main"
+
+[[lean_exe]]
+name = "tagmodel"
+root = "TagMain"

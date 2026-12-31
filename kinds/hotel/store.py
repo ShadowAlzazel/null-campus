@@ -83,16 +83,17 @@ class ColonyError(Refused):
 
 
 def _one_seat_per_name(room: dict) -> None:
-    """The public list names each guest once, though an app that connects anew sits again; `taken` counts every seat."""
+    """The public list names each guest once, though an app that connects anew sits again; `taken` counts every seat.
+    Someone without a pass who takes a verified guest's name stays a line of their own, with no tag."""
     if "seats" in room:
         room["taken"] = len(room["seats"])
     for key in ("seats", "waiting"):
         if key in room:
-            names: set[str] = set()
+            listed: set[tuple] = set()
             kept = []
             for seat in room[key]:
-                if seat["name"] not in names:
-                    names.add(seat["name"])
+                if (seat["name"], "verified" in seat) not in listed:
+                    listed.add((seat["name"], "verified" in seat))
                     kept.append(seat)
             room[key] = kept
 
@@ -336,12 +337,17 @@ class Store:
                 self._save()
             floors = self._tree(outside=True)
             colonies = [colony.outside() for colony in self.colonies.values()]
-            for room in [floor["lobby"] for floor in floors if floor.get("lobby")] + colonies:
+            lobbies = [floor["lobby"] for floor in floors if floor.get("lobby")]
+            upstairs = [room for floor in floors for room in floor["rooms"]]
+            everyone = self._guests(outside=True)
+            self._tag(everyone, *(room.get("seats", []) for room in lobbies + upstairs + colonies))
+            for room in lobbies + colonies:
                 _one_seat_per_name(room)
             guests, seen = [], set()
-            for guest in self._guests(outside=True):
-                if (guest["room_id"], guest["name"]) not in seen:
-                    seen.add((guest["room_id"], guest["name"]))
+            for guest in everyone:
+                line = (guest["room_id"], guest["name"], "verified" in guest)
+                if line not in seen:
+                    seen.add(line)
                     guests.append(guest)
             return {"floors": floors, "colonies": colonies, "guests": guests}
 
@@ -612,11 +618,27 @@ class Store:
         with self._lock:
             return (self.ids.get(hotel_id or "") or {}).get("numen")
 
+    def _accounts(self) -> dict[str, str]:
+        return {seat: self.ids[key]["numen"] for held in (self.sessions, self.waiters)
+                for key, (_room, seat) in held.items() if self.ids.get(key, {}).get("numen")}
+
     def seated_accounts(self) -> dict[str, str]:
         """{seat id: NUMEN account}, for the seats whose guest came with a pass."""
         with self._lock:
-            return {seat: self.ids[key]["numen"] for held in (self.sessions, self.waiters)
-                    for key, (_room, seat) in held.items() if self.ids.get(key, {}).get("numen")}
+            return self._accounts()
+
+    def _tag(self, *lists: list[dict]) -> None:
+        """Says `verified` of each guest who came with a pass, and never which account it is."""
+        accounts = self._accounts()
+        for seat in (seat for seats in lists for seat in seats):
+            if seat["id"] in accounts:
+                seat["verified"] = True
+
+    def verified(self, room: dict) -> dict:
+        """A room about to be shown, its verified guests tagged. The tag is worked out, never kept."""
+        with self._lock:
+            self._tag(room.get("seats", []), room.get("waiting", []))
+        return room
 
     def new_id(self) -> str:
         return f"g_{secrets.token_hex(16)}"
