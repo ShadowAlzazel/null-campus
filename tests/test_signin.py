@@ -79,7 +79,7 @@ class SignInTest(unittest.TestCase):
             conn.request("POST", "/numen/mcp", iter([json.dumps(body).encode()]), {"Authorization": f"Bearer {self.fresh()}"})
             said[body["method"]] = json.loads(conn.getresponse().read()).get("result")
         self.assertIn("protocolVersion", said["initialize"])
-        self.assertIn("catch_up", [tool["name"] for tool in said["tools/list"]["tools"]])
+        self.assertIn("look", [tool["name"] for tool in said["tools/list"]["tools"]])
 
     def test_a_pass_that_ran_out_or_is_for_elsewhere_is_asked_for_again(self):
         for token in (signed(issued=1_700_000_000, expires=1_700_003_600), self.fresh(place="h_there"), "nms_secret"):
@@ -94,7 +94,7 @@ class SignInTest(unittest.TestCase):
     def test_a_guest_keeps_their_room_when_the_app_connects_anew_for_each_call(self):
         study = hotel.STORE.found("Study", "Quiet", private=True)
         for path, token in (("/numen/mcp", self.fresh()), ("/mcp?id=alo-home", "")):
-            for tool, given in (("go", {"room": "Study", "key": study.key}), ("board", {"body": f"By {path}"})):
+            for tool, given in (("go", {"room": "Study", "key": study.key}), ("write", {"body": f"By {path}"})):
                 session = self.ask(path, HELLO, token)[2]["Mcp-Session-Id"]
                 self.ask(path, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                 "params": {"name": tool, "arguments": given}}, token)

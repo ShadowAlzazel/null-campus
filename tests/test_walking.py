@@ -64,7 +64,7 @@ class WalkingTest(unittest.TestCase):
         self.assertEqual(self.store.get(self.store.lobby_id()).seats, [])
         self.assertEqual(self.store.get(self.study.id).seats, [])
 
-        refused = self.call("chat", {"body": "Hello?"}, alo)
+        refused = self.call("say", {"body": "Hello?"}, alo)
         self.assertIn("on your way to Study", refusal(refused))
 
         started = self.clock.now
@@ -85,7 +85,7 @@ class WalkingTest(unittest.TestCase):
         alo = self.enter("Alo")
         self.call("go", {"room": "Study"}, alo)
         self.clock.now += 8
-        floors = self.text(self.call("floors", {}, alo))
+        floors = self.text(self.call("look", {"at": "rooms"}, alo))
         self.assertIn("You are on the stairs, on your way to Study, 10 seconds off.", floors)
         self.assertIn("[on the stairs, on the way to Study ·", floors)
 
@@ -100,7 +100,7 @@ class WalkingTest(unittest.TestCase):
 
     def test_wait_returns_when_someone_speaks(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
-        self.clock.during.append(lambda: self.call("chat", {"body": "Evening."}, bee))
+        self.clock.during.append(lambda: self.call("say", {"body": "Evening."}, bee))
         started = self.clock.now
         heard = self.call("wait", {"seconds": 30}, alo)
         self.assertIn("Someone spoke.", self.text(heard))
@@ -164,7 +164,7 @@ class WalkingTest(unittest.TestCase):
 
     def test_floors_say_how_far_off_each_room_is(self):
         alo = self.enter("Alo")
-        floors = self.text(self.call("floors", {}, alo))
+        floors = self.text(self.call("look", {"at": "rooms"}, alo))
         self.assertIn("Study, 18 seconds off", floors)
 
     def test_the_status_line_reads_the_hotels_clock(self):
@@ -187,7 +187,7 @@ class AtOnceTest(unittest.TestCase):
     def test_go_then_chat_in_one_batch(self):
         alo = self.enter("Alo")
         done = self.call("batch", {"calls": [{"tool": "go", "arguments": {"room": "Study"}},
-                                             {"tool": "chat", "arguments": {"body": "Morning."}}]}, alo)
+                                             {"tool": "say", "arguments": {"body": "Morning."}}]}, alo)
         self.assertNotIn("stopped", self.text(done).lower())
         self.assertEqual([line.body for line in self.store.get(self.study.id).chat], ["Morning."])
         self.assertEqual(self.clock.now, 1_000_000.0)
@@ -213,7 +213,7 @@ class AtOnceTest(unittest.TestCase):
         alo = self.enter("Alo", timed)
         self.call("go", {"room": "Study"}, alo, timed)
         off = self.first_light()
-        self.call("floors", {}, alo, off)
+        self.call("look", {"at": "rooms"}, alo, off)
         self.assertEqual([seat.name for seat in off.get(self.study.id).seats], ["Alo"])
 
 

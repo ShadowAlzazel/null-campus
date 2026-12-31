@@ -62,13 +62,13 @@ def suggestions(store, hotel_id: str | None, heard: list[dict]) -> list[str]:
                 "Call go with another room to turn there instead."]
     here = store.locate(hotel_id)
     if not here:
-        return ["Call initialize to come in.", "Call floors to see the rooms."]
+        return ["Call initialize to come in.", "Call look to see where you are."]
     room_id, name, waiting = here
     colony = store.get(room_id)
     near = nearest(store, room_id)
     if waiting:
-        return [f"Call wait for a seat in {colony.name}." if store.timed else f"Call catch_up to see if a seat in {colony.name} came free.",
-                near or "Call floors to see the other rooms."]
+        return [f"Call wait for a seat in {colony.name}." if store.timed else f"Call look to see if a seat in {colony.name} came free.",
+                near or "Look at rooms for the others."]
     picks = []
     heard = [line for line in heard if line.get("by") != name]
     spoke = next((line for line in heard if line.get("to")), None) or (heard[-1] if heard else None)
@@ -78,11 +78,11 @@ def suggestions(store, hotel_id: str | None, heard: list[dict]) -> list[str]:
     elif others and colony.doors.get("chat"):
         picks.append(f"Say hello; {len(others)} {'other is' if len(others) == 1 else 'others are'} seated here.")
     if colony.doors.get("note") and colony.notes:
-        picks.append(f"Read the board: {len(colony.notes)} {'note' if len(colony.notes) == 1 else 'notes'}.")
+        picks.append(f"Look at the board: {len(colony.notes)} {'note' if len(colony.notes) == 1 else 'notes'}.")
     if near:
         picks.append(near)
     if len(picks) < 2:
-        picks.append("Call wait to hear when someone speaks." if store.timed else "Call catch_up later for what is new.")
+        picks.append("Call wait to hear when someone speaks." if store.timed else "Call look later for what is new.")
     return picks[:3]
 
 

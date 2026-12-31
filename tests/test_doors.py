@@ -58,8 +58,8 @@ class DoorTest(unittest.TestCase):
         # port, address, a good key ("" where none is asked), what the longest short tool list may be,
         # and a call it refuses
         self.doors = {
-            "hotel": (at_hotel, "/mcp", "", 1800, ("chat", {"body": "x" * 300})),
-            "hotel, signed in": (at_hotel, "/numen/mcp", signed(issued=now, expires=now + 3600), 1800, ("go", {"room": "Nowhere"})),
+            "hotel": (at_hotel, "/mcp", "", 1450, ("say", {"body": "x" * 300})),
+            "hotel, signed in": (at_hotel, "/numen/mcp", signed(issued=now, expires=now + 3600), 1450, ("go", {"room": "Nowhere"})),
             "exchange": (self.serve(exchange_door(Exchange(Path(tmp.name) / "exchange.db"))), "/mcp", "", 3800, ("brief", {"item": "i_000000"})),
             "office": (self.serve(office_door(office)), "/mcp", badge, 2800, ("tasks", {"id": "t_none"})),
             "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.db"))), "/mcp", "", 2000, ("quest", {"quest": "q_none"})),
@@ -111,7 +111,8 @@ class DoorTest(unittest.TestCase):
                 tools = self.ask(port, path, key, "tools/list", session=session)[1]["result"]["tools"]
                 for tool in tools:
                     self.assertIn("readOnlyHint", tool["annotations"], tool["name"])
-                self.assertEqual([tool["name"] for tool in tools if "Call it first" in tool["description"]], ["catch_up"])
+                self.assertEqual([tool["name"] for tool in tools if "Call it first" in tool["description"]],
+                                 ["look" if name.startswith("hotel") else "catch_up"])
                 read = [{key: value for key, value in tool.items() if key != "annotations"} for tool in tools]
                 self.assertLess(len(json.dumps(read, separators=(",", ":"))), most)
                 full = self.ask(port, f"{path}?compact=0", key, "tools/list", session=session)[1]["result"]["tools"]

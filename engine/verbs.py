@@ -14,13 +14,13 @@ class Refused(Exception):
         self.status = status
 
 
-def go(store, session_id: str | None, here, walking, arguments: dict, welcome) -> dict:
-    """Set off for a room. welcome says what a guest hears when there is nowhere to walk and they sit at once."""
+def go(store, session_id: str | None, here, walking, arguments: dict, arrived) -> dict:
+    """Set off for a room. arrived says what a guest finds when there is nowhere to walk and they sit at once."""
     if not session_id or not (here or walking):
         raise Refused("You have not entered the hotel. Call initialize first, or pass your hotel ID.")
     target = store.find_room(str(arguments.get("room") or ""))
     if target.private and not store.key_ok(target, str(arguments.get("key") or "")):
-        raise Refused(f"{target.name} is occupied. You need its key.")
+        raise Refused(f"{target.name} is locked. You need its key.")
     if here and here[0] == target.id and not here[2]:
         return {"room": target.name, "seated": True, "said": f"You are already in {target.name}."}
     moved = store.walk_to(session_id, target.id)
@@ -39,7 +39,7 @@ def go(store, session_id: str | None, here, walking, arguments: dict, welcome) -
             "waiting": held,
             "said": f"{target.name} is full. You are waiting for a seat, place {held}. Call go to walk somewhere else.",
         }
-    return {"room": target.name, "seated": True, "said": welcome(store.get(target.id))}
+    return {"room": target.name, "seated": True, "said": arrived(store.get(target.id))}
 
 
 def arrived_text(news: dict | None) -> str | None:

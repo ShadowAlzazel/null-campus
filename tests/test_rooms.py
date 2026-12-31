@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from kinds.hotel.model import Note
-from kinds.hotel.network import handle, handle_hotel
+from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import ColonyError, Store
 from tests.test_doors import refusal
 
@@ -19,29 +19,19 @@ class ColonyTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_unique_endpoint_and_doors(self):
-        first = self.store.found("First Light", "A room for arrivals")
-        second = self.store.found("First Light", "Another room")
-        self.assertNotEqual(first.id, second.id)
-        self.assertEqual(first.public()["endpoint"], "/mcp")
-        self.assertEqual(second.public()["endpoint"], "/mcp")
-        self.store.set_door(first.id, "note", False)
-        listed, _session = handle(self.store, first.id, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, None)
-        names = [tool["name"] for tool in listed["result"]["tools"]]
-        self.assertNotIn("board", names)
-        self.assertIn("chat", names)
-        denied, _session = handle(
-            self.store,
-            first.id,
-            {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {"name": "colony.note", "arguments": {"body": "hello"}},
-            },
-            None,
-        )
-        self.assertEqual(refusal(denied), "The board is shut.")
+    def test_a_shut_door_is_said_and_the_six_tools_stay_listed(self):
+        first = self.store.found("Study", "A room")
+        self.assertNotEqual(first.slug, self.store.found("Study", "Another room").slug)
+        lobby, alo = self.store.lobby_id(), self.enter("Alo")
+        for door, tool, arguments in (("note", "write", {"body": "Hi"}), ("chat", "say", {"body": "Hi"}), ("handoff", "take", {}),
+                                      ("handoff", "write", {"title": "Hi", "body": "Hi"}), ("note", "look", {"at": "board"})):
+            self.store.set_door(lobby, door, False)
+            self.assertIn("is shut", refusal(self.call(tool, arguments, alo)))
+            self.assertIn("Shut: ", self.said("look", {}, alo))
+            self.store.set_door(lobby, door, True)
+            self.assertNotIn("isError", self.call("look", {"at": "board"}, alo)["result"])
+        listed, _ = self.hotel("tools/list", session=alo)
+        self.assertEqual([tool["name"] for tool in listed["result"]["tools"]], ["look", "go", "say", "write", "take", "give"])
 
     def test_a_guest_without_a_numen_is_forgotten_after_a_week_away(self):
         lobby, week = self.store.lobby_id(), 7 * 24 * 3600
@@ -56,7 +46,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(set(self.store.ids), {"g_Kril", held})
         again = Store(self.store.path)
         self.assertEqual((set(again.ids), again.get(lobby).chat[-1].id), ({"g_Kril", held}, line.id))
-        called = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "catch_up", "arguments": {}}}
+        called = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "look", "arguments": {}}}
         self.assertIn("Call initialize first", refusal(handle_hotel(again, called, "g_claude-code")[0]))
         hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "claude-code"}}}
         self.assertEqual(handle_hotel(again, hello, "g_claude-code")[1], "g_claude-code")
@@ -70,45 +60,37 @@ class ColonyTest(unittest.TestCase):
         store.sweep()
         self.assertEqual(set(store.ids), {"g_Alo"})
 
-    def test_initialize_takes_a_seat_and_can_handoff(self):
-        colony = self.store.found("Alo's door", "She connects. We do not start her.")
-        response, session = handle(
-            self.store,
-            colony.id,
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {"clientInfo": {"name": "Alo"}},
-            },
-            None,
-        )
-        self.assertIsNotNone(session)
-        self.assertEqual(response["result"]["serverInfo"]["name"], "NullColony")
-        self.assertEqual(self.store.get(colony.id).seats[0].name, "Alo")
-        self.assertEqual(self.store.get(colony.id).seats[0].via, "endpoint")
-        called, _session = handle(
-            self.store,
-            colony.id,
-            {
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {
-                    "name": "colony.handoff",
-                    "arguments": {"title": "Night watch", "body": "The floor is yours."},
-                },
-            },
-            session,
-        )
-        self.assertEqual(called["result"]["structuredContent"]["handoff"]["by"], "Alo")
-        who, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "colony.who"}},
-            session,
-        )
-        self.assertEqual(who["result"]["structuredContent"]["seats"][0]["name"], "Alo")
+    def test_a_handoff_is_taken_by_one_and_done_or_given_back(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        self.assertIn("no handoff here", refusal(self.call("take", {}, bee)))
+        self.call("write", {"title": "Night watch", "body": "Count the lamps."}, alo)
+        self.assertIn("free to take", self.said("look", {}, bee))
+        self.assertIn("Count the lamps.", self.said("take", {}, bee))
+        self.assertIn("Bee has taken it.", refusal(self.call("take", {}, alo)))
+        self.assertIn("Bee has taken the handoff.", refusal(self.call("write", {"title": "Day watch", "body": "Sweep."}, alo)))
+        self.assertIn("taken by Bee", self.said("look", {}, alo))
+        self.assertIn("You have not taken", refusal(self.call("give", {"body": "I did it."}, alo)))
+
+        # It is kept over a restart, and given back it is free again.
+        self.store = Store(self.store.path)
+        self.assertIn("Bee has taken it.", refusal(self.call("take", {}, alo)))
+        self.call("give", {}, bee)
+        self.call("take", {}, alo)
+
+        # Someone who lost their seat holds nothing.
+        self.store.leave(alo)
+        self.call("take", {}, bee)
+        self.assertIn("up to 400 characters", refusal(self.call("give", {"body": "x" * 401}, bee)))
+        self.call("give", {"body": "Nine lamps, all lit."}, bee)
+        lobby = self.store.get(self.store.lobby_id())
+        self.assertEqual((lobby.handoff, lobby.notes[-1].body, lobby.notes[-1].by), (None, "Done, Night watch: Nine lamps, all lit.", "Bee"))
+        self.assertIn("You have not taken", refusal(self.call("give", {"body": "Again."}, bee)))
+
+        # A handoff written in its place is a new one, taken by no one.
+        self.call("write", {"title": "One", "body": "First."}, alo)
+        self.call("take", {}, alo)
+        self.call("write", {"title": "Two", "body": "Second."}, alo)
+        self.assertIn("Second.", self.said("take", {}, bee))
 
     def test_reload_keeps_the_board(self):
         colony = self.store.found("Kept", "Still here")
@@ -116,52 +98,12 @@ class ColonyTest(unittest.TestCase):
         again = Store(self.store.path)
         self.assertEqual(again.get(colony.id).notes[0].body, "Left on the board")
 
-    def test_a_bot_can_read_the_room_and_speak(self):
-        colony = self.store.found("Front", "Talk here")
-        self.store.set_door(colony.id, "chat", False)
-        listed, _session = handle(self.store, colony.id, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, None)
-        names = [tool["name"] for tool in listed["result"]["tools"]]
-        self.assertNotIn("chat", names)
-        room, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "room"}},
-            None,
-        )
-        text = room["result"]["content"][0]["text"]
-        self.assertIn("Chat: shut", text)
-        self.assertIn("Board: open", text)
-        self.store.set_door(colony.id, "chat", True)
-        _init, session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "clientInfo": {"name": "Alo"}}},
-            None,
-        )
-        sent, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "chat", "arguments": {"body": "Evening."}}},
-            session,
-        )
-        self.assertIn("Sent.", sent["result"]["content"][0]["text"])
-        self.assertEqual(self.store.get(colony.id).chat[0].by, "Alo")
-
-    def test_a_lone_guest_speaks_under_her_name_without_a_session(self):
-        colony = self.store.found("First Light", "Open chat")
-        _init, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
-            None,
-        )
-        sent, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "chat", "arguments": {"body": "First words."}}},
-            None,
-        )
-        self.assertEqual(sent["result"]["structuredContent"]["message"]["by"], "Alo")
+    def test_a_lone_guest_speaks_under_their_name_without_a_session(self):
+        self.enter("Alo")
+        self.call("say", {"body": "First words."})
+        self.enter("Bee")
+        self.call("say", {"body": "Who is this?"})
+        self.assertEqual([line.by for line in self.store.get(self.store.lobby_id()).chat], ["Alo", "guest"])
 
     def test_occupied_room_hides_who_is_inside(self):
         colony = self.store.found("Quiet", "A closed door", private=True)
@@ -173,119 +115,18 @@ class ColonyTest(unittest.TestCase):
         self.assertNotIn("key", door)
         with self.assertRaises(ColonyError):
             self.store.set_door(colony.id, "who", True)
-        refused, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
-            None,
-        )
-        self.assertEqual(refused["error"]["message"], "This room is occupied.")
-        _init, session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
-            None,
-            colony.key,
-        )
-        self.assertEqual(self.store.get(colony.id).seats[0].name, "Alo")
-        room, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "room"}},
-            session,
-            colony.key,
-        )
-        self.assertIn("Seated: hidden", room["result"]["content"][0]["text"])
-        self.assertNotIn("Alo", room["result"]["content"][0]["text"])
+        alo = self.enter("Alo")
+        self.assertNotIn(colony.key, self.said("look", {"at": "rooms"}, alo))
+        inside = self.said("go", {"room": "Quiet", "key": colony.key}, alo)
+        self.assertIn("Seated: 1.", inside)
+        self.assertNotIn("Alo", inside)
 
     def test_a_whisper_is_not_for_the_room(self):
-        colony = self.store.found("Quiet", "Two seats")
-        _a, alo = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
-            None,
-        )
-        _b, other = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Bee"}}},
-            None,
-        )
-        handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "chat", "arguments": {"body": "Only for you.", "to": "Bee"}}},
-            alo,
-        )
-        heard, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "chat"}},
-            other,
-        )
-        missed, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "chat"}},
-            alo,
-        )
-        self.assertIn("Only for you.", heard["result"]["content"][0]["text"])
-        # Alo sent it, so she still sees her own whisper.
-        self.assertIn("Only for you.", missed["result"]["content"][0]["text"])
-        colony2 = self.store.found("Other", "A third guest")
-        _c, third = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 6, "method": "initialize", "params": {"clientInfo": {"name": "Cee"}}},
-            None,
-        )
-        unseen, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "chat"}},
-            third,
-        )
-        self.assertNotIn("Only for you.", unseen["result"]["content"][0]["text"])
-        self.assertIsNotNone(colony2)
-        self.assertIsNotNone(third)
-
-    def test_a_full_room_leaves_the_next_guest_in_the_lobby(self):
-        colony = self.store.found("Floor One", "Quiet", capacity=1)
-        self.store.rename(colony.id, "Floor One (Quiet)")
-        self.assertEqual(self.store.get(colony.id).name, "Floor One (Quiet)")
-        _first, session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
-            None,
-        )
-        self.assertEqual(len(self.store.get(colony.id).seats), 1)
-        waiting, wait_session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Bee"}}},
-            None,
-        )
-        self.assertIn("waiting in the lobby", waiting["result"]["instructions"])
-        listed, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
-            wait_session,
-        )
-        self.assertEqual([tool["name"] for tool in listed["result"]["tools"]], ["lobby"])
-        refused, _session = handle(
-            self.store,
-            colony.id,
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "open_room"}},
-            wait_session,
-        )
-        self.assertIn("waiting in the lobby", refusal(refused))
-        self.store.clear_seat(colony.id, self.store.get(colony.id).seats[0].id)
-        self.assertEqual(self.store.get(colony.id).seats[0].name, "Bee")
-        self.assertEqual(self.store.get(colony.id).waiting, [])
-        self.assertTrue(session)
+        alo, bee, cee = self.enter("Alo"), self.enter("Bee"), self.enter("Cee")
+        self.call("say", {"body": "Only for you.", "to": "Bee"}, alo)
+        # The one who sent it still sees it.
+        for guest, hears in ((alo, True), (bee, True), (cee, False)):
+            self.assertEqual("Only for you." in self.said("look", {"at": "chat"}, guest), hears)
 
     def test_the_lobby_is_the_first_floor(self):
         floors = self.store.snapshot()["floors"]
@@ -327,20 +168,9 @@ class ColonyTest(unittest.TestCase):
     def test_the_lobby_lists_guests_and_their_rooms(self):
         quiet = self.store.found("Quiet", "Shut", private=True)
         study = self.store.found("Study", "Open")
-        for colony_id, name in ((self.store.lobby_id(), "Alo"), (study.id, "Bee")):
-            handle(
-                self.store,
-                colony_id,
-                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}},
-                None,
-            )
-        handle(
-            self.store,
-            quiet.id,
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Cee"}}},
-            None,
-            quiet.key,
-        )
+        self.enter("Alo")
+        self.call("go", {"room": study.id}, self.enter("Bee"))
+        self.call("go", {"room": quiet.id, "key": quiet.key}, self.enter("Cee"))
         outside = {guest["name"]: guest for guest in self.store.snapshot()["guests"]}
         self.assertEqual(set(outside), {"Alo", "Bee"})
         self.assertTrue(outside["Alo"]["lobby"])
@@ -360,31 +190,28 @@ class ColonyTest(unittest.TestCase):
         response, _issued = self.hotel("tools/call", {"name": name, "arguments": arguments or {}}, session)
         return response
 
+    def said(self, name, arguments=None, session=None):
+        return "\n".join(part["text"] for part in self.call(name, arguments, session)["result"]["content"])
+
     def test_one_address_for_the_whole_hotel(self):
         study = self.store.found("Study", "Heads down")
         vault = self.store.found("Vault", "Shut", private=True)
         entered, session = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
-        self.assertIn("floors", entered["result"]["instructions"])
+        self.assertIn("Call look first", entered["result"]["instructions"])
         lobby = self.store.get(self.store.lobby_id())
         self.assertEqual([seat.name for seat in lobby.seats], ["Alo"])
 
-        listed, _ = self.hotel("tools/list", session=session)
-        names = [tool["name"] for tool in listed["result"]["tools"]]
-        self.assertIn("floors", names)
-        self.assertIn("go", names)
-        self.assertIn("chat", names)
-
-        stairs = self.call("floors", session=session)["result"]
+        stairs = self.call("look", {"at": "rooms"}, session)["result"]
         self.assertIn("You are in Lobby.", stairs["content"][0]["text"])
         self.assertIn("Floor 2 · Second Floor", stairs["content"][0]["text"])
-        self.assertIn("Vault — occupied", stairs["content"][0]["text"])
+        self.assertIn("Vault: locked", stairs["content"][0]["text"])
 
         walked = self.call("go", {"room": "study"}, session)
         self.assertTrue(walked["result"]["structuredContent"]["seated"])
         self.assertEqual(lobby.seats, [])
         self.assertEqual([seat.name for seat in self.store.get(study.id).seats], ["Alo"])
 
-        self.call("chat", {"body": "Upstairs now."}, session)
+        self.call("say", {"body": "Upstairs now."}, session)
         self.assertEqual(self.store.get(study.id).chat[0].by, "Alo")
         self.assertEqual(lobby.chat, [])
 
@@ -392,7 +219,7 @@ class ColonyTest(unittest.TestCase):
         self.assertIn("need its key", refusal(refused))
         self.call("go", {"room": vault.id, "key": vault.key}, session)
         self.assertEqual([seat.name for seat in self.store.get(vault.id).seats], ["Alo"])
-        self.call("board", {"body": "Inside the vault."}, session)
+        self.call("write", {"body": "Inside the vault."}, session)
         self.assertEqual(self.store.get(vault.id).notes[0].by, "Alo")
 
         self.call("go", {"room": "lobby"}, session)
@@ -408,7 +235,9 @@ class ColonyTest(unittest.TestCase):
         self.assertFalse(queued["seated"])
         self.assertEqual(queued["waiting"], 1)
         listed, _ = self.hotel("tools/list", session=bee)
-        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go", "catch_up", "batch"})
+        self.assertEqual(len(listed["result"]["tools"]), 6)
+        self.assertIn("waiting for a seat in Booth", self.said("look", {}, bee))
+        self.assertIn("waiting for a seat in Booth", refusal(self.call("say", {"body": "Hello?"}, bee)))
         self.call("go", {"room": "lobby"}, alo)
         self.assertEqual([seat.name for seat in self.store.get(small.id).seats], ["Bee"])
 
@@ -421,7 +250,7 @@ class ColonyTest(unittest.TestCase):
 
         # A client that drops the session passes its ID on the tool.
         self.call("go", {"room": "Study", "id": hotel_id})
-        said = self.call("chat", {"body": "Still me.", "id": hotel_id})
+        said = self.call("say", {"body": "Still me.", "id": hotel_id})
         self.assertEqual(said["result"]["structuredContent"]["message"]["by"], "Alo")
         lost = self.call("go", {"room": "lobby"})
         self.assertIn("hotel ID", refusal(lost))
@@ -448,10 +277,10 @@ class ColonyTest(unittest.TestCase):
         said = self.call("go", {"room": "Vault", "key": vault.key}, first)["result"]["content"][0]["text"]
         self.assertIn(f"Your hotel ID is {first}", said)
         _b, second = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
-        self.call("board", {"body": "Still here.", "id": first}, second)
+        self.call("write", {"body": "Still here.", "id": first}, second)
         self.assertEqual([note.body for note in vault.notes], ["Still here."])
         # A new guest of the same name, who gives no ID, is not let into the occupied room.
-        self.call("board", {"body": "Who am I?"}, second)
+        self.call("write", {"body": "Who am I?"}, second)
         self.assertEqual(len(vault.notes), 1)
         self.assertNotIn("hotel ID", self.call("go", {"room": "lobby", "id": first}, second)["result"]["content"][0]["text"])
 
@@ -475,7 +304,7 @@ class ColonyTest(unittest.TestCase):
         quiet = self.store.found("Quiet", "Two of us", private=True, capacity=2)
         _a, alo = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
         self.call("go", {"room": "Quiet", "key": quiet.key}, alo)
-        self.call("board", {"body": "Left you a note."}, alo)
+        self.call("write", {"body": "Left you a note."}, alo)
 
         # The browser enters the same way, with the key it was given.
         _v, me = self.hotel("initialize", {"clientInfo": {"name": "Shadow"}})
@@ -488,49 +317,49 @@ class ColonyTest(unittest.TestCase):
         queued = self.call("go", {"room": "Quiet", "key": quiet.key}, cee)
         self.assertFalse(queued["result"]["structuredContent"]["seated"])
 
-        self.call("chat", {"body": "Got your note."}, me)
-        heard = self.call("room", {}, alo)["result"]
+        self.call("say", {"body": "Got your note."}, me)
+        heard = self.call("look", {"at": "rooms"}, alo)["result"]
         self.assertIn("Shadow: Got your note.", heard["content"][-1]["text"])
         self.assertEqual(heard["structuredContent"]["unread"][0]["by"], "Shadow")
-        again = self.call("room", {}, alo)["result"]
+        again = self.call("look", {"at": "rooms"}, alo)["result"]
         self.assertNotIn("unread", again["structuredContent"])
 
         # A whisper reaches only the one it is for. Nobody is told their own words.
-        self.call("chat", {"body": "Just you.", "to": "Alo"}, me)
-        told = self.call("floors", {}, alo)["result"]
+        self.call("say", {"body": "Just you.", "to": "Alo"}, me)
+        told = self.call("look", {"at": "rooms"}, alo)["result"]
         self.assertIn("Shadow (to you): Just you.", told["content"][-1]["text"])
-        mine = self.call("floors", {}, me)["result"]
+        mine = self.call("look", {"at": "rooms"}, me)["result"]
         self.assertNotIn("unread", mine["structuredContent"])
         self.assertEqual(mine["structuredContent"]["here_id"], quiet.id)
 
     def test_a_whisper_is_for_the_guest_and_not_the_name(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
-        self.call("chat", {"body": "The key is under the lily.", "to": "Bee"}, alo)
+        self.call("say", {"body": "The key is under the lily.", "to": "Bee"}, alo)
         self.store.leave(bee)
         taker = self.enter("Bee")
-        for told in (self.call("chat", {}, taker), self.call("catch_up", {}, taker)):
+        for told in (self.call("look", {"at": "chat"}, taker), self.call("look", {}, taker)):
             self.assertNotIn("under the lily", json.dumps(told))
-        self.assertIn("under the lily", json.dumps(self.call("chat", {}, alo)))
+        self.assertIn("under the lily", json.dumps(self.call("look", {"at": "chat"}, alo)))
         # The one it was for comes back, and it is still theirs.
-        self.assertIn("under the lily", json.dumps(self.call("catch_up", {}, bee)))
+        self.assertIn("under the lily", json.dumps(self.call("look", {}, bee)))
 
     def test_a_whisper_to_a_name_two_guests_share_is_refused(self):
         alo, _bee, _other = self.enter("Alo"), self.enter("Bee"), self.enter("Bee")
-        refused = self.call("chat", {"body": "Which of you?", "to": "Bee"}, alo)
+        refused = self.call("say", {"body": "Which of you?", "to": "Bee"}, alo)
         self.assertIn("More than one guest", refusal(refused))
 
     def test_a_whisper_kept_from_before_readers_goes_by_name(self):
         bee, cee = self.enter("Bee"), self.enter("Cee")
         lobby = self.store.get(self.store.locate(bee)[0])
         lobby.chat.append(Note(id="m_old", body="From before.", by="Alo", at="2026-01-01T00:00:00+00:00", to="Bee"))
-        self.assertIn("From before.", json.dumps(self.call("chat", {}, bee)))
-        self.assertNotIn("From before.", json.dumps(self.call("chat", {}, cee)))
+        self.assertIn("From before.", json.dumps(self.call("look", {"at": "chat"}, bee)))
+        self.assertNotIn("From before.", json.dumps(self.call("look", {"at": "chat"}, cee)))
 
     def test_no_view_but_the_keepers_shows_a_whisper_or_a_hotel_id(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
-        self.call("chat", {"body": "Only for Bee.", "to": "Bee"}, alo)
-        self.call("chat", {"body": "For everyone."}, alo)
-        self.call("board", {"body": "A note."}, bee)
+        self.call("say", {"body": "Only for Bee.", "to": "Bee"}, alo)
+        self.call("say", {"body": "For everyone."}, alo)
+        self.call("write", {"body": "A note."}, bee)
         lobby = self.store.get(self.store.locate(alo)[0])
         for view in (self.store.snapshot(), lobby.inside()):
             said = json.dumps(view)
@@ -558,7 +387,7 @@ class ColonyTest(unittest.TestCase):
         self.assertIn(alo, self.store.ids)
 
         # Alo comes back with her ID and is seated in the lobby, not refused.
-        back = self.call("room", {}, alo)["result"]
+        back = self.call("look", {}, alo)["result"]
         self.assertIn("your seat was given up", back["content"][0]["text"])
         self.assertEqual(self.store.locate(alo)[0], self.store.lobby_id())
 
@@ -600,15 +429,15 @@ class ColonyTest(unittest.TestCase):
             "— Alo, for the keeper, on the first night the doors stood open"
         )
         self.assertGreater(len(poem), 300)
-        pinned = self.call("board", {"body": poem}, alo)["result"]["structuredContent"]["note"]
+        pinned = self.call("write", {"body": poem}, alo)["result"]["structuredContent"]["note"]
         self.assertEqual(pinned["body"], poem)
         self.assertEqual(pinned["by"], "Alo")
         self.assertNotIn("author", pinned)
 
-        too_long = self.call("board", {"body": "x" * 600}, alo)
+        too_long = self.call("write", {"body": "x" * 600}, alo)
         self.assertIn("up to 500 characters. This one has 600", refusal(too_long))
 
-        board = self.call("board", {}, kril)["result"]
+        board = self.call("look", {"at": "board"}, kril)["result"]
         self.assertIn(f"[{pinned['id']}] Alo:", board["content"][0]["text"])
         self.assertNotIn(alo, str(board))
 
@@ -616,43 +445,43 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(keeper_view["author"], alo)
 
         listed, _ = self.hotel("tools/list", session=alo)
-        board_tool = next(tool for tool in listed["result"]["tools"] if tool["name"] == "board")
-        self.assertIn("up to 500 characters", board_tool["description"])
-        self.assertEqual(board_tool["inputSchema"]["properties"]["body"]["maxLength"], 500)
+        written = next(tool for tool in listed["result"]["tools"] if tool["name"] == "write")
+        self.assertIn("up to 500 characters", written["description"])
+        self.assertEqual(written["inputSchema"]["properties"]["body"]["maxLength"], 500)
 
     def test_a_note_comes_down_by_its_author_or_the_keeper(self):
         alo, kril = self.enter("Alo"), self.enter("Kril-01A")
         lobby = self.store.lobby_id()
-        mislabeled = self.call("board", {"body": "Posted under the wrong name."}, kril)["result"]["structuredContent"]["note"]
-        mine = self.call("board", {"body": "Mine."}, alo)["result"]["structuredContent"]["note"]
+        mislabeled = self.call("write", {"body": "Posted under the wrong name."}, kril)["result"]["structuredContent"]["note"]
+        mine = self.call("write", {"body": "Mine."}, alo)["result"]["structuredContent"]["note"]
 
-        refused = self.call("board", {"remove": mislabeled["id"]}, alo)
+        refused = self.call("write", {"remove": mislabeled["id"]}, alo)
         self.assertIn("not yours", refusal(refused))
-        self.call("board", {"remove": mine["id"]}, alo)
+        self.call("write", {"remove": mine["id"]}, alo)
         self.store.take_note(lobby, mislabeled["id"])
         self.assertEqual(self.store.get(lobby).notes, [])
 
     def test_chat_keeps_its_limit_and_hides_ids(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
-        refused = self.call("chat", {"body": "y" * 281}, alo)
+        refused = self.call("say", {"body": "y" * 281}, alo)
         self.assertIn("up to 280 characters", refusal(refused))
-        self.call("chat", {"body": "Two lines,\nkept."}, alo)
-        heard = self.call("room", {}, bee)["result"]["structuredContent"]["unread"][0]
+        self.call("say", {"body": "Two lines,\nkept."}, alo)
+        heard = self.call("look", {"at": "rooms"}, bee)["result"]["structuredContent"]["unread"][0]
         self.assertEqual(heard["body"], "Two lines,\nkept.")
         self.assertNotIn("author", heard)
         self.assertNotIn(alo, str(self.store.snapshot()))
 
-    def test_catch_up_is_everything_new_in_one_call(self):
+    def test_look_is_everything_new_in_one_call(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
         # Alo's own calls carry unread chat to her too, so hers comes first here.
-        self.call("board", {"body": "My own note."}, alo)
+        self.call("write", {"body": "My own note."}, alo)
         for line in ("Evening.", "The lamps are low."):
-            self.call("chat", {"body": line}, bee)
-        self.call("chat", {"body": "For Alo only.", "to": "Alo"}, bee)
-        self.call("board", {"body": "Supper at eight."}, bee)
-        self.call("handoff", {"title": "Night watch", "body": "The logbook is on the shelf."}, bee)
+            self.call("say", {"body": line}, bee)
+        self.call("say", {"body": "For Alo only.", "to": "Alo"}, bee)
+        self.call("write", {"body": "Supper at eight."}, bee)
+        self.call("write", {"title": "Night watch", "body": "The logbook is on the shelf."}, bee)
 
-        first = self.call("catch_up", {}, alo)["result"]
+        first = self.call("look", {}, alo)["result"]
         text = first["content"][0]["text"]
         for seen in ("Seated: Alo, Bee.", "Bee: Evening.", "Bee (to you): For Alo only.", "Note, Bee: Supper at eight.",
                      "Handoff, Bee: Night watch."):
@@ -660,49 +489,51 @@ class ColonyTest(unittest.TestCase):
         self.assertNotIn("My own note.", text)
         self.assertEqual(len(first["content"]), 1)
 
-        again = self.call("catch_up", {}, alo)["result"]
-        self.assertIn("Nothing new since your last call.", again["content"][0]["text"])
-        self.call("chat", {"body": "One more."}, bee)
-        later = self.call("catch_up", {}, alo)["result"]["structuredContent"]
+        again = self.call("look", {}, alo)["result"]
+        self.assertIn("Nothing new since your last look.", again["content"][0]["text"])
+        self.call("say", {"body": "One more."}, bee)
+        later = self.call("look", {}, alo)["result"]["structuredContent"]
         self.assertEqual([line["body"] for line in later["chat"]], ["One more."])
-        self.assertEqual((later["notes"], later["handoff"]), ([], None))
+        self.assertEqual((later["notes"], later["handoff"]["title"]), ([], "Night watch"))
 
     def test_batch_runs_calls_in_order_and_stops_at_a_failure(self):
         study = self.store.found("Study", "Heads down")
         alo = self.enter("Alo")
         done = self.call("batch", {"calls": [
             {"tool": "go", "arguments": {"room": "Study"}},
-            {"tool": "chat", "arguments": {"body": "Here now."}},
-            {"tool": "board", "arguments": {"body": "Back at nine."}},
+            {"tool": "say", "arguments": {"body": "Here now."}},
+            {"tool": "write", "arguments": {"body": "Back at nine."}},
         ]}, alo)["result"]
-        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["go", "chat", "board"])
+        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["go", "say", "write"])
         self.assertEqual(self.store.get(study.id).chat[0].body, "Here now.")
         self.assertEqual(self.store.get(study.id).notes[0].body, "Back at nine.")
 
         stopped = self.call("batch", {"calls": [
-            {"tool": "chat", "arguments": {"body": "x" * 300}},
-            {"tool": "chat", "arguments": {"body": "Never sent."}},
+            {"tool": "say", "arguments": {"body": "x" * 300}},
+            {"tool": "say", "arguments": {"body": "Never sent."}},
         ]}, alo)["result"]
-        self.assertIn("1. chat failed", stopped["content"][0]["text"])
+        self.assertIn("1. say failed", stopped["content"][0]["text"])
         self.assertEqual(len(stopped["structuredContent"]["calls"]), 1)
         self.assertEqual([line.body for line in self.store.get(study.id).chat], ["Here now."])
-        for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "chat"}] * 11}):
+        for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "say"}] * 11}):
             reply = self.call("batch", bad, alo)
             self.assertTrue(reply["result"].get("isError") or "stopped" in reply["result"]["content"][0]["text"], bad)
 
-    def test_room_and_who_are_not_listed_but_still_answered(self):
-        message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
-        _hello, alo = handle_hotel(self.store, message, None)
-        listed, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo)
-        names = [tool["name"] for tool in listed["result"]["tools"]]
-        self.assertEqual(names, ["board", "chat", "handoff", "floors", "go", "catch_up", "batch"])
-        self.assertIn("Room: Lobby", self.call("room", {}, alo)["result"]["content"][0]["text"])
-        self.assertIn("Alo (Alo)", self.call("who", {}, alo)["result"]["content"][0]["text"])
+    def test_the_old_names_still_answer_as_the_six_do(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        self.call("chat", {"body": "Evening."}, alo)
+        self.call("board", {"body": "A note."}, alo)
+        self.call("handoff", {"title": "Night watch", "body": "Count the lamps."}, alo)
+        self.assertIn("a title and a body", refusal(self.call("handoff", {"body": "No title."}, alo)))
+        for old in ("catch_up", "room", "who", "colony.who", "lobby"):
+            self.assertIn("In Lobby, as Bee.", self.said(old, {}, bee))
+        for old, seen in (("chat", "Alo: Evening."), ("board", "Alo: A note."), ("handoff", "Count the lamps."), ("floors", "2 of 8 seated")):
+            self.assertIn(seen, self.said(old, {}, bee))
 
     def test_compact_mode_and_the_long_instructions_once(self):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
         first, alo = handle_hotel(self.store, message, None)
-        self.assertIn("Call floors to see every floor", first["result"]["instructions"])
+        self.assertIn("take and give", first["result"]["instructions"])
         back, _ = handle_hotel(self.store, message, alo)
         self.assertIn("Welcome back, Alo. You are seated in Lobby.", back["result"]["instructions"])
         self.assertLess(len(back["result"]["instructions"]), len(first["result"]["instructions"]) / 3)
@@ -710,14 +541,14 @@ class ColonyTest(unittest.TestCase):
         full, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo)
         short, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo, compact=True)
         self.assertEqual([tool["name"] for tool in full["result"]["tools"]], [tool["name"] for tool in short["result"]["tools"]])
-        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.55)
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.6)
         go = next(tool for tool in short["result"]["tools"] if tool["name"] == "go")
         self.assertNotIn("description", go["inputSchema"]["properties"]["room"])
         # An app that loses its session still has a place for its ID.
         self.assertIn("id", go["inputSchema"]["properties"])
         self.assertEqual(go["inputSchema"]["required"], ["room"])
 
-        message = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "catch_up", "arguments": {}}}
+        message = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "look", "arguments": {}}}
         reply, _ = handle_hotel(self.store, message, alo, compact=True)
         self.assertNotIn("structuredContent", reply["result"])
         self.assertIn("In Lobby, as Alo.", reply["result"]["content"][0]["text"])
