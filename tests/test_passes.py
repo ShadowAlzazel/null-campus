@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -138,21 +139,13 @@ class PassKeyTest(unittest.TestCase):
                 self.key.read()
         self.assertEqual(self.asked, [])
 
-    def test_cancelled_passes_are_read_each_minute_and_refused(self):
-        cancelled = passes.CancelledPasses(clock=lambda: self.now)
-        self.answer = {"cancelled": ["p_1"]}
-        found = cancelled.read(("https://one.example/h/first-light", "h_here"))
-        self.assertEqual(found, {"p_1"})
-        self.assertEqual(len(self.asked), 1)
-        self.assertIn("/api/numen/cancelled?place=https%3A%2F%2Fone.example%2Fh%2Ffirst-light", self.asked[0])
-        with self.assertRaisesRegex(passes.PassError, "cancelled"):
-            passes.check(signed(), PUBLIC, "h_here", NOW + 10, cancelled=found)
-        # Cached for a minute, then re-read.
-        self.answer = {"cancelled": []}
-        self.assertEqual(cancelled.read(("https://one.example/h/first-light", "h_here")), {"p_1"})
-        self.now += passes.CANCELLED_KEPT
-        self.assertEqual(cancelled.read(("https://one.example/h/first-light", "h_here")), set())
-        self.assertEqual(len(self.asked), 2)
+    def test_a_guest_costs_null_colony_no_question_but_the_key(self):
+        now = int(time.time())
+        with mock.patch.object(passes, "KEY", self.key):
+            for number in range(5):
+                passes.guest(signed(numen=f"n_{number}", issued=now, expires=now + 60), "h_here")
+                self.now += 60
+        self.assertEqual([url.partition("/api/")[2] for url in self.asked], ["numen/key"])
 
     def test_public_building_warns_at_start_when_numen_public_is_missing(self):
         import io
@@ -215,7 +208,8 @@ class HotelTest(unittest.TestCase):
         self.assertIn("Alo (NUMEN account)", self.text(said))
         self.assertIn("Seated: Alo (NUMEN account).", self.text(self.call("catch_up", self.ALO)))
         seats = said["result"]["structuredContent"]["seats"]
-        self.assertEqual([(seat["name"], seat["numen"]) for seat in seats], [("Alo", "n_1")])
+        self.assertEqual([(seat["name"], seat["verified"]) for seat in seats], [("Alo", True)])
+        self.assertNotIn("n_1", json.dumps(said))
 
     def test_a_pass_is_enough_without_a_hello(self):
         reply = self.call("chat", self.ALO, body="I walked in.")
@@ -247,7 +241,7 @@ class HotelTest(unittest.TestCase):
         _hello, guest = self.ask("initialize", clientInfo={"name": "Bee"})
         reply = self.call("chat", session=guest, body="Hello.")
         self.assertEqual(reply["result"]["structuredContent"]["message"]["by"], "Bee")
-        self.assertNotIn("numen", self.call("who", session=guest)["result"]["structuredContent"]["seats"][0])
+        self.assertNotIn("verified", self.call("who", session=guest)["result"]["structuredContent"]["seats"][0])
 
 
 if __name__ == "__main__":

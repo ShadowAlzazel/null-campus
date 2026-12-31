@@ -164,7 +164,7 @@ class Handler(BodyHandler):
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
                 colony = STORE.by_key(str(body.get("key") or ""), address=self._caller())
-                self._json(200, colony.public() if self._keeper() else colony.inside())
+                self._json(200, STORE.verified(colony.public() if self._keeper() else colony.inside()))
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and STORE.get(parts[2]).private:
                 if not STORE.key_ok(STORE.get(parts[2]), self._presented_key(), address=self._caller()):
@@ -400,7 +400,7 @@ class Handler(BodyHandler):
         if before is not None:
             self._json(200, STORE.older_chat(colony_id, before, keeper=self._keeper()))
             return
-        self._json(200, colony.public() if self._keeper() else colony.inside())
+        self._json(200, STORE.verified(colony.public() if self._keeper() else colony.inside()))
 
     def _body(self) -> dict:
         if self.body_too_large():

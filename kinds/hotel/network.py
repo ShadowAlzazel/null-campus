@@ -267,8 +267,7 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str, aut
             "seated": [seat.name for seat in colony.seats] if colony.doors.get("who") else [],
         }
     if door == "who":
-        accounts = store.seated_accounts()
-        return {"seats": [{**seat.public(), **({"numen": accounts[seat.id]} if seat.id in accounts else {})} for seat in colony.seats]}
+        return {"seats": store.verified({"seats": [seat.public() for seat in colony.seats]})["seats"]}
     if door == "note":
         removed = arguments.get("remove")
         if removed:
@@ -316,7 +315,7 @@ def _text(result: dict) -> str:
         seats = result["seats"]
         if not seats:
             return "The floor is empty."
-        return "\n".join(f"{seat['name']} ({'NUMEN account' if seat.get('numen') else seat['client']})" for seat in seats)
+        return "\n".join(f"{seat['name']} ({'NUMEN account' if seat.get('verified') else seat['client']})" for seat in seats)
     if "removed" in result:
         return f"Taken down: {result['removed']}."
     if "note" in result:
