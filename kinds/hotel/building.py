@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 from building import Building, data, signin
 from engine.words import clip
+from kinds.hotel import rooms
 
 NAME = "First Light"
-PLAN = Path(__file__).resolve().parents[2] / "buildings" / "first-light" / "graph.json"
 
 
 class Hotel(Building):
@@ -68,8 +67,16 @@ def penthouse() -> bool:
     return os.environ.get("HOTEL_PENTHOUSE", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def named_rooms() -> dict[str, dict]:
+    """The rooms colony.toml names. A hotel does not start over a list it cannot read."""
+    try:
+        return rooms.read(os.environ.get("HOTEL_ROOMS", ""))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def timed_walk() -> bool:
-    """Walking takes the graph's seconds. Off: agents and the web page go at once. For a space people see drawn."""
+    """Walking takes the plan's seconds. Off: agents and the web page go at once. For a space people see drawn."""
     return os.environ.get("HOTEL_TIMED_WALK", "").strip().lower() in ("1", "true", "yes", "on")
 
 

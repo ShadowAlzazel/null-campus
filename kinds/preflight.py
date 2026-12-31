@@ -13,6 +13,7 @@ from pathlib import Path
 
 from building import data, pnp
 from building.listen import _Server, claim, open_to_all
+from kinds.hotel import rooms
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,7 +25,7 @@ PORTS = {"hotel": 9011, "office": 9012, "exchange": 9014, "workshop": 9015, "gui
 SIGN_IN = ["/numen/mcp", "/.well-known/oauth-protected-resource"]
 BOARD = ["/mcp", "/api/summary", "/feed.json", "/credits.json", "/i/*"]
 PUBLIC = {
-    "hotel": ["/mcp", "/api/state", "/api/enter", "/api/colonies/*/chat", *SIGN_IN],
+    "hotel": ["/mcp", "/api/state", "/api/plan", "/api/enter", "/api/colonies/*/chat", *SIGN_IN],
     "office": ["/mcp", "/api/door", "/hooks/github"],
     "exchange": BOARD,
     "workshop": BOARD,
@@ -69,6 +70,11 @@ def checks(kinds: list[str]) -> list[tuple[bool, str]]:
     has = importlib.util.find_spec("cryptography") is not None
     found.append((has, "cryptography is installed" if has else "cryptography is missing. Run: pip install -r requirements.txt"))
     if "hotel" in kinds:
+        try:
+            named = rooms.read(os.environ.get("HOTEL_ROOMS", ""))
+            found += [(True, f"colony.toml names {len(named)} of the hotel's rooms")] if named else []
+        except ValueError as exc:
+            found.append((False, str(exc)))
         built = (ROOT / "window" / "dist" / "index.html").is_file()
         found.append((built, "The window is built" if built else
                       "The window is not built. Run: npm ci --prefix window && npm run build --prefix window"))

@@ -3,7 +3,8 @@
 ```
 null-campus/
   engine/          walking: knows rooms and seconds, never a building's name
-    graph.py         loads a graph file, joins it to the rooms, finds the shortest walk
+    layout.py        works out where every room stands, from its floor and what it is near
+    graph.py         the plan as a graph: the shortest walk
     walk.py          one walk: setting off, how far along, when it is over
     verbs.py         go and wait
     reply.py         how every reply ends: suggestions, then the status line
@@ -31,6 +32,7 @@ null-campus/
       kept.py          how the hotel keeps them with the scribe; the way from state.json, and back
       network.py       the MCP tools
       http.py          the hotel's one address, and the keeper's routes
+      rooms.py         the rooms colony.toml names, read and checked
       model.py building.py
     exchange/        a board of problems and ideas: leases, dead ends, reviews, credit
       store.py         everything the board keeps, and its rules
@@ -58,8 +60,6 @@ null-campus/
   connectors/      other services, proven and read; they know no building
     github.py        is an event really GitHub's, and what does it say happened
     turso.py         copies a Turso database into a SQLite file, with a token that can only read
-  buildings/
-    first-light/     its graph file
   templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel;
                    campus.sh and campus.pin, which pin null-campus in a campus's own repository
   window/          the keeper's window (Svelte), built into window/dist: a room opens on its chat, with its board,
@@ -87,19 +87,22 @@ kinds ──▶ building
 
 `colony.py` starts each building as its own `serve.py`, so one that falls over takes no other with it.
 
-## The graph file
+## A hotel is a graph
 
-```json
-{
-  "rooms": [{"id": "lobby", "name": "First Light Lobby", "floor": 1, "kind": "centre", "x": 0, "y": 0}],
-  "edges": [{"from": "lobby", "to": "stairs-1", "seconds": 15, "kind": "hall"}]
-}
+Rooms are its nodes, halls and stairs its paths. A room says two things of where it is: its `floor`, and one room it is `near`. The rest is worked out.
+
+```toml
+[hotel.rooms.study]
+floor = 2
+near = "lobby"
 ```
 
-- The entrance is always `lobby`. Nodes of kind `stairs` are places on the way, never rooms.
-- A node is joined to the hotel's room of the same name or slug. Seats and keys stay with the room, not the graph.
-- Edges go both ways unless they say `"one_way": true`. Kinds: `hall`, `stairs`, `door`.
-- A room the file does not name is still reached: 15 seconds from the lobby to the stairs, 25 a floor, 20 along the hall.
+- **Two ways to make a room**: in `colony.toml`, or in the keeper's window. The file's rooms are made at the next start. A room of the same slug that is already there is taken up, with all that was said in it.
+- **What the file says, only the file changes.** The window refuses to, and says where. What the file leaves out (a name, seats, a key) is the window's. A room taken out of the file stays, and is the window's again. `locked = true` locks a room; leaving it out never unlocks one.
+- **Settings of a room**: `name`, `about`, `floor` (2 to 99), `near` (`lobby` or a room in the file), `seats`, `locked`. `kinds/hotel/rooms.py` checks them, and a hotel does not start over a list it cannot read.
+- **The plan** is `engine/layout.py`: each room takes the free place nearest the room it is near, on a grid of rooms 4 blocks wide and halls 2 wide. The stairwell stands over the lobby on every floor. Oldest rooms are placed first, so a new room moves no other. Taking one away can move those placed after it.
+- **`GET /api/plan`** gives it out for a space drawn in 3D: `rooms` (`id`, `name`, `kind`, `floor`, `x`, `y`, `locked`) and `paths` (`from`, `to`, `kind`, `seconds`). A locked room says only that it is there. A hall takes a second a block, a flight of stairs 12.
+- **Not taken**: a `graph.json` drawn by hand, with seconds for each edge, as it was until Dec 31 2026. Nor a graph database: the list is short, and `colony.toml` can be read.
 
 ## Walking
 

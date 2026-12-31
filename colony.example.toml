@@ -21,6 +21,10 @@ name = "My Hotel"
 # penthouse = true                        # a top floor that is one locked room, your own; its key is on your hotel page
 # scribe = "jsonl"                        # keep everything as lines of text instead of SQLite
 
+# [hotel.rooms.study]                    # a room of your hotel, as many as you like: docs/guides/hotel.md
+# floor = 2
+# near = "lobby"
+
 [exchange]
 name = "My Exchange"
 # public_url = "https://example.net/b/exchange"

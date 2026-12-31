@@ -17,9 +17,8 @@ from urllib.parse import parse_qs, urlparse
 from building import data, passes, pnp, relay, signin
 from building.listen import BodyHandler, made_here
 from building.mcp import is_short
-from engine import graph
 from kinds.hotel import kept
-from kinds.hotel.building import HOTEL, PLAN, lobby_name, penthouse, timed_walk
+from kinds.hotel.building import HOTEL, lobby_name, named_rooms, penthouse, timed_walk
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import ColonyError, Store
 
@@ -46,8 +45,9 @@ STORE = Store(
     lobby_name=lobby_name(HOTEL.identity()["name"]),
     idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
     seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
-    plan=graph.load(PLAN, data.path("graph.json")) if timed_walk() else None,
+    timed=timed_walk(),
     penthouse=penthouse(),
+    rooms=named_rooms(),
 )
 
 
@@ -75,6 +75,9 @@ class Handler(BodyHandler):
             # Its id, so a register can tell that the building at this address is the one checking in.
             body["id"] = HOTEL.identity()["id"]
             self._json(200, body)
+            return
+        if path == "/api/plan":
+            self._json(200, {"hotel": HOTEL.identity()["name"], "id": HOTEL.identity()["id"], **STORE.plan()})
             return
         if path == "/api/rooms":
             if not self._keeper():
