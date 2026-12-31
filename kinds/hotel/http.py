@@ -253,6 +253,12 @@ class Handler(BodyHandler):
                     STORE.leave(session)
                 self._send(204, b"", "text/plain")
                 return
+            if len(parts) == 3 and parts[:2] == ["api", "floors"]:
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
+                STORE.remove_floor(parts[2])
+                self._json(200, {"ok": True})
+                return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"]:
                 colony = STORE.get(parts[2])
                 if not self._keeper():
@@ -392,7 +398,7 @@ class Handler(BodyHandler):
             self._json(exc.status, {"error": str(exc)})
             return
         if before is not None:
-            self._json(200, STORE.older_chat(colony_id, before))
+            self._json(200, STORE.older_chat(colony_id, before, keeper=self._keeper()))
             return
         self._json(200, colony.public() if self._keeper() else colony.inside())
 

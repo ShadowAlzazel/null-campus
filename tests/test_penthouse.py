@@ -70,6 +70,17 @@ class PenthouseTest(unittest.TestCase):
         store.lock(study.id, mine)
         self.assertNotIn("seats", next(item for item in store.snapshot()["colonies"] if item["name"] == "Study"))
 
+    def test_the_keeper_removes_an_empty_floor_and_no_other(self):
+        store = Store(self.path, penthouse=True)
+        attic, room = store.add_floor("Attic"), store.find_room("Penthouse")
+        for floor in (store.get(store.lobby_id()).floor_id, room.floor_id, "f_none"):
+            with self.assertRaises(ColonyError):
+                store.remove_floor(floor)
+        store.remove_floor(attic.id)
+        again = Store(self.path, penthouse=True)
+        self.assertNotIn("Attic", [floor["name"] for floor in again.snapshot()["floors"]])
+        self.assertEqual(again.snapshot()["floors"][-1]["name"], "Penthouse")
+
     def test_a_hotel_has_none_unless_its_settings_say_so(self):
         store = Store(self.path, lobby_name="First Light Lobby")
         self.assertNotIn("Penthouse", [floor["name"] for floor in store.snapshot()["floors"]])

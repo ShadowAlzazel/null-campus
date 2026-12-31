@@ -389,6 +389,18 @@ class Store:
             self._save()
             return floor
 
+    def remove_floor(self, floor_id: str) -> None:
+        with self._lock:
+            floor = self.floors.get(floor_id)
+            if not floor:
+                raise ColonyError("No floor there.", 404)
+            if floor.level == 1:
+                raise ColonyError("The lobby's floor stays.")
+            if any(colony.floor_id == floor_id for colony in self.colonies.values()):
+                raise ColonyError("That floor has rooms. Dissolve them first.")
+            del self.floors[floor_id]
+            self._save()
+
     def found(self, name: str, intent: str, private: bool = False, capacity: int = 8, floor_id: str | None = None) -> Colony:
         name = clip(name, 48)
         if not name:
@@ -1048,11 +1060,12 @@ class Store:
         if len(colony.chat) > CHAT_HELD:
             colony.chat, colony.longer = colony.chat[-CHAT_HELD:], True
 
-    def older_chat(self, colony_id: str, before: str) -> dict:
-        """The open lines of a room just before this one, and whether there are more."""
+    def older_chat(self, colony_id: str, before: str, keeper: bool = False) -> dict:
+        """The lines of a room just before this one, and whether there are more. The keeper's have whispers and IDs."""
         with self._lock:
-            lines, more = self.kept.older(colony_id, before, CHAT_SHOWN)
-        return {"chat": [Note(**line).shown() for line in lines], "older": more}
+            lines, more = self.kept.older(colony_id, before, CHAT_SHOWN, whispers=keeper)
+        notes = [Note(**line) for line in lines]
+        return {"chat": [note.public() if keeper else note.shown() for note in notes], "older": more}
 
     def _reader(self, colony: Colony, name: str) -> str | None:
         """The hotel ID seated under this name. None for a seat placed from the window, which has none."""

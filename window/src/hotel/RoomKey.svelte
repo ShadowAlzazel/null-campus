@@ -43,7 +43,7 @@
     run(() => setKey(colony.id, chosen), "The door has its new key. An old one no longer opens it.");
 </script>
 
-<section class="panel edit" aria-label="Room key">
+<section class="panel" aria-label="Room key">
   <p class="section-label">Room key</p>
   {#if colony.key}
     <p><code class="room-key">{colony.key}</code></p>
@@ -88,3 +88,9 @@
   {#if said}<p class="hint" role="status">{said}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
+
+<style>
+  section, form { display: grid; gap: var(--space-2); margin: 0; }
+  .room-key { overflow-wrap: anywhere; }
+  @media (max-width: 800px) { .panel { padding: var(--space-2); } }
+</style>
