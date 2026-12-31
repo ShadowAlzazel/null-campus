@@ -69,6 +69,28 @@ class BoardTest(unittest.TestCase):
         credited = [{"id": quest["id"], "title": "Draw the river gate", "rank": "C"}]
         self.assertEqual(self.guild.credits(), [{"name": "Kumi", "count": 1, "quests": credited}])
 
+    def test_rejecting_work_opens_a_quest_again_only_while_its_author_holds_it(self):
+        withdrawn, passed_on = self.quest(), self.quest()
+        first = {}
+        for quest in (withdrawn, passed_on):
+            self.guild.take(ALO, quest["id"])
+            first[quest["id"]] = self.guild.hand_in(ALO, quest["id"], "A first try.")
+        self.guild.withdraw(self.poster, withdrawn["id"])
+        self.guild.let_go(ALO, passed_on["id"])
+        self.guild.take(KUMI, passed_on["id"])
+        for quest_id, given in first.items():
+            self.guild.verdict(self.poster, quest_id, given["id"], "reject")
+        self.assertEqual([(quest["id"], quest["status"]) for quest in self.guild.listing()], [(passed_on["id"], "held")])
+        self.assertEqual(self.guild.hand_in(KUMI, passed_on["id"], "Mine.")["verdict"], "pending")
+
+    def test_a_finished_quest_cannot_be_withdrawn_from_its_winner(self):
+        quest = self.quest(mode="race")
+        given = self.guild.hand_in(ALO, quest["id"], "The gate.")
+        self.guild.verdict(self.poster, quest["id"], given["id"], "accept")
+        with self.assertRaisesRegex(GuildError, "done"):
+            self.guild.withdraw(self.poster, quest["id"])
+        self.assertEqual([person["name"] for person in self.guild.credits()], ["Alo"])
+
     def test_a_race_takes_many_hand_ins_and_the_first_accepted_wins(self):
         quest = self.quest(mode="race")
         with self.assertRaisesRegex(GuildError, "race"):

@@ -79,13 +79,14 @@ def step (q : Quest) : Event → Option Quest
     | none => none
   | .reject i =>
     if !pendingAt i q.handIns then none
-    else if q.mode = .claim then some { q with handIns := rejectAt i q.handIns, status := .open, holder := none }
+    else if q.holder.isSome ∧ q.holder = q.handIns[i]?.map (·.by_) then
+      some { q with handIns := rejectAt i q.handIns, status := .open, holder := none }
     else some { q with handIns := rejectAt i q.handIns }
   | .expire =>
     if q.status = .held then some { q with status := .open, holder := none }
     else if q.mode = .race ∧ q.status = .open then some { q with status := .closed }
     else some q
-  | .withdraw => some { q with status := .withdrawn, holder := none }
+  | .withdraw => if q.status = .done then none else some { q with status := .withdrawn, holder := none }
 
 def apply (q : Quest) (e : Event) : Quest := (step q e).getD q
 
