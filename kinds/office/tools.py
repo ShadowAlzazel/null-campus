@@ -9,7 +9,6 @@ from building.mcp import ADDS, ERASES
 from kinds.office import work
 from kinds.office.work import WorkError
 
-SHELVES = ("tasks", "projects", "inbox", "log", "activity", "me")
 NEWS = 20
 
 
@@ -339,3 +338,17 @@ def notebook(payload, badge, office_name, given) -> dict:
 
 
 CALLS = {"look": look, "go": go, "say": say, "write": write, "take": take, "give": give, "notebook": notebook}
+
+# What was here before, and what does its work now.
+GONE = {
+    "catch_up": "look",
+    "whoami": "look, with at as me",
+    "tasks": "look, with at as tasks",
+    "task_add": "write, with a title",
+    "task_update": "take, write or give",
+    "handoff": "give, with to",
+    "inbox": "look, with at as inbox",
+    "projects": "look, with at as projects",
+    "activity": "look, with at as activity",
+    "log": "look with at as log, or say in the lobby",
+}

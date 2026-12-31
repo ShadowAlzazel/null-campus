@@ -7,9 +7,8 @@ import re
 from building.door import Door, Unknown, said
 from engine import reply, verbs
 from engine.verbs import Refused
-from kinds.hotel.before import renamed
 from kinds.hotel.store import Store
-from kinds.hotel.tools import CALLS, Guest, listed, why_cannot
+from kinds.hotel.tools import CALLS, GONE, Guest, listed, why_cannot
 
 HOTEL_ID = re.compile(r"[A-Za-z0-9_-]{4,64}")
 
@@ -29,6 +28,7 @@ class HotelDoor(Door):
     as id on a tool. A guest who shows a NUMEN pass is their account: one hotel ID, which only its pass opens."""
 
     refusals = (Refused,)
+    gone = GONE
 
     def __init__(self, store, session_id, presented, address, compact, guest):
         super().__init__(compact)
@@ -68,7 +68,6 @@ class HotelDoor(Door):
         return listed(self.store, self.compact)
 
     def call(self, tool, given: dict) -> dict:
-        tool, given = renamed(tool, given)
         if tool not in (*CALLS, "wait"):
             raise Unknown
         if self.guest and (why := why_cannot(self.guest, tool)):
@@ -91,10 +90,8 @@ class HotelDoor(Door):
             _deliver(store, response, hotel_id)
         if returned:
             response["content"].insert(0, {"type": "text", "text": returned})
+        reply.append(response, store, hotel_id)
         return response
-
-    def end(self, result: dict) -> None:
-        reply.append(result, self.store, self.hotel_id)
 
     def _back(self, new: bool) -> str | None:
         """A guest whose seat was given up while they were away keeps their ID, and comes back to the lobby."""

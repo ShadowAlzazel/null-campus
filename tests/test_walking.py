@@ -151,16 +151,13 @@ class WalkingTest(unittest.TestCase):
 
     def test_every_reply_ends_with_suggestions_then_the_status_line(self):
         alo = self.enter("Alo")
-        for tool, arguments in (("floors", {}), ("catch_up", {}), ("board", {"body": "Hello, hearth."})):
+        for tool, arguments in (("look", {"at": "rooms"}), ("look", {}), ("write", {"body": "Hello, hearth."})):
             said = self.call(tool, arguments, alo)["result"]
             lines = said["content"][-1]["text"].splitlines()
             self.assertRegex(lines[-1], r"^\[First Light Lobby · floor 1 · \w+, [a-z ]+ · dawn in \d+ (minutes|hours)\]$")
             self.assertIn("You could:", lines)
             self.assertIn("Walk to Study, about 18 seconds off.", said["structuredContent"]["suggestions"])
             self.assertTrue(2 <= len(said["structuredContent"]["suggestions"]) <= 3)
-
-        done = self.call("batch", {"calls": [{"tool": "floors"}, {"tool": "catch_up"}]}, alo)
-        self.assertEqual(self.text(done).count("You could:"), 1)
 
     def test_floors_say_how_far_off_each_room_is(self):
         alo = self.enter("Alo")
@@ -184,11 +181,10 @@ class AtOnceTest(unittest.TestCase):
     def first_light(self):
         return Store(Path(self.tmp.name) / "hotel_state.db", lobby_name="First Light Lobby", clock=self.clock, sleep=self.clock.sleep)
 
-    def test_go_then_chat_in_one_batch(self):
+    def test_go_then_say_is_at_once(self):
         alo = self.enter("Alo")
-        done = self.call("batch", {"calls": [{"tool": "go", "arguments": {"room": "Study"}},
-                                             {"tool": "say", "arguments": {"body": "Morning."}}]}, alo)
-        self.assertNotIn("stopped", self.text(done).lower())
+        self.call("go", {"room": "Study"}, alo)
+        self.call("say", {"body": "Morning."}, alo)
         self.assertEqual([line.body for line in self.store.get(self.study.id).chat], ["Morning."])
         self.assertEqual(self.clock.now, 1_000_000.0)
 
@@ -199,7 +195,7 @@ class AtOnceTest(unittest.TestCase):
         listed = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, alo)[0]
         short = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, alo, compact=True)[0]
         read = [first["result"]["instructions"], again["result"]["instructions"], str(listed), str(short)]
-        read += [self.text(self.call(tool, {}, alo)) for tool in ("floors", "catch_up", "room")]
+        read += [self.text(self.call("look", given, alo)) for given in ({"at": "rooms"}, {})]
         read.append(self.text(self.call("go", {"room": "Study"}, alo)))
         for said in read:
             self.assertNotRegex(said, r"\bwait to\b|call wait|'wait'|seconds|takes time")

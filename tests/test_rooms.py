@@ -496,40 +496,6 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual([line["body"] for line in later["chat"]], ["One more."])
         self.assertEqual((later["notes"], later["handoff"]["title"]), ([], "Night watch"))
 
-    def test_batch_runs_calls_in_order_and_stops_at_a_failure(self):
-        study = self.store.found("Study", "Heads down")
-        alo = self.enter("Alo")
-        done = self.call("batch", {"calls": [
-            {"tool": "go", "arguments": {"room": "Study"}},
-            {"tool": "say", "arguments": {"body": "Here now."}},
-            {"tool": "write", "arguments": {"body": "Back at nine."}},
-        ]}, alo)["result"]
-        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["go", "say", "write"])
-        self.assertEqual(self.store.get(study.id).chat[0].body, "Here now.")
-        self.assertEqual(self.store.get(study.id).notes[0].body, "Back at nine.")
-
-        stopped = self.call("batch", {"calls": [
-            {"tool": "say", "arguments": {"body": "x" * 300}},
-            {"tool": "say", "arguments": {"body": "Never sent."}},
-        ]}, alo)["result"]
-        self.assertIn("1. say failed", stopped["content"][0]["text"])
-        self.assertEqual(len(stopped["structuredContent"]["calls"]), 1)
-        self.assertEqual([line.body for line in self.store.get(study.id).chat], ["Here now."])
-        for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "say"}] * 11}):
-            reply = self.call("batch", bad, alo)
-            self.assertTrue(reply["result"].get("isError") or "Stopped" in reply["result"]["content"][0]["text"], bad)
-
-    def test_the_old_names_still_answer_as_the_six_do(self):
-        alo, bee = self.enter("Alo"), self.enter("Bee")
-        self.call("chat", {"body": "Evening."}, alo)
-        self.call("board", {"body": "A note."}, alo)
-        self.call("handoff", {"title": "Night watch", "body": "Count the lamps."}, alo)
-        self.assertIn("a title and a body", refusal(self.call("handoff", {"body": "No title."}, alo)))
-        for old in ("catch_up", "room", "who", "colony.who", "lobby"):
-            self.assertIn("In Lobby, as Bee.", self.said(old, {}, bee))
-        for old, seen in (("chat", "Alo: Evening."), ("board", "Alo: A note."), ("handoff", "Count the lamps."), ("floors", "2 of 8 seated")):
-            self.assertIn(seen, self.said(old, {}, bee))
-
     def test_compact_mode_and_the_long_instructions_once(self):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
         first, alo = handle_hotel(self.store, message, None)

@@ -8,9 +8,8 @@ from __future__ import annotations
 from building.door import Door, Unknown, said
 from building.mcp import slim
 from kinds.office import work
-from kinds.office.before import OLD, renamed
 from kinds.office.store import Office, OfficeError
-from kinds.office.tools import CALLS, SHORT, TOOLS, handed
+from kinds.office.tools import CALLS, GONE, SHORT, TOOLS, handed
 
 
 def handle(office: Office, badge: dict, office_name: str, message, compact: bool = False) -> dict | None:
@@ -21,6 +20,7 @@ def handle(office: Office, badge: dict, office_name: str, message, compact: bool
 class OfficeDoor(Door):
     server = "NullColony Office"
     refusals = (OfficeError,)
+    gone = GONE
 
     def __init__(self, office, badge, name, compact):
         super().__init__(compact)
@@ -47,8 +47,7 @@ class OfficeDoor(Door):
         return [slim(tool, SHORT) for tool in TOOLS] if self.compact else TOOLS
 
     def call(self, tool, given: dict) -> dict:
-        tool, given = renamed(tool, given)
-        call = (CALLS | OLD).get(tool)
+        call = CALLS.get(tool)
         if call is None:
             raise Unknown
         result = self.office.act(call, self.badge, self.name, given)

@@ -148,3 +148,12 @@ def give(who: Traveller, given: dict) -> tuple[dict, str]:
 
 
 CALLS = {"look": look, "go": go, "take": take, "give": give}
+
+# What was here before, and what does its work now.
+GONE = {
+    "catch_up": "look",
+    "quests": "look, with at as quests",
+    "quest": "go, or look with at as the quest's id",
+    "let_go": "give, without body",
+    "hand_in": "give, with body",
+}

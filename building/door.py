@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from building import __version__
-from building.mcp import MAX_BATCH, OFFERED, PROTOCOL, error, ok, refused
+from building.mcp import OFFERED, PROTOCOL, error, ok, refused
 
 
 class Unknown(Exception):
@@ -24,6 +24,7 @@ class Door:
 
     server = "NullColony"
     refusals: tuple = ()  # what the kind raises when it says no
+    gone: dict = {}  # a tool that was here once, and what does its work now. No one tool does what batch did
 
     def __init__(self, compact: bool = False):
         self.compact = compact
@@ -38,9 +39,6 @@ class Door:
     def call(self, tool: str, given: dict) -> dict:
         """said(...), or raises one of refusals, or Unknown."""
         raise NotImplementedError
-
-    def end(self, result: dict) -> None:
-        """Once for each request, however many calls it held."""
 
     def answer(self, message) -> tuple[dict | None, str | None]:
         """(reply, ID to set as the session). A notification gets no reply."""
@@ -74,39 +72,23 @@ class Door:
         return error(req_id, -32601, "Method not found"), None
 
     def _called(self, req_id, params: dict) -> dict:
-        given = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        tool, given = params.get("name"), params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         try:
-            result = self._batch(given) if params.get("name") == "batch" else self.call(params.get("name"), given)
+            if not isinstance(tool, str):
+                raise Unknown
+            if tool == "batch" or tool in self.gone:
+                raise NotSaid(self._pointer(tool))
+            result = self.call(tool, given)
         except Unknown:
             return error(req_id, -32602, "Unknown tool")
         except (NotSaid, *self.refusals) as exc:
             return refused(req_id, str(exc))
-        self.end(result)
         if self.compact:
             # A short reply keeps its words and drops the copy of them as data.
             result.pop("structuredContent", None)
         return ok(req_id, result)
 
-    def _batch(self, given: dict) -> dict:
-        """Several calls in one, in order. It stops at the first that fails."""
-        calls = given.get("calls")
-        if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_BATCH:
-            raise NotSaid(f"Pass calls: a list of 1 to {MAX_BATCH} tool calls.")
-        done, lines = [], []
-        for index, call in enumerate(calls, start=1):
-            tool = call.get("tool") if isinstance(call, dict) else None
-            inner = call.get("arguments") if isinstance(call, dict) and isinstance(call.get("arguments"), dict) else {}
-            if given.get("id") and "id" not in inner:
-                inner = {**inner, "id": given["id"]}
-            try:
-                if not isinstance(tool, str) or tool == "batch":
-                    raise NotSaid("Each call needs a tool, and a batch cannot hold a batch.")
-                result = self.call(tool, inner)
-            except (Unknown, NotSaid, *self.refusals) as exc:
-                why = str(exc) or "Unknown tool."
-                done.append({"tool": tool, "error": why})
-                lines.append(f"{index}. {tool} failed: {why} Stopped here.")
-                break
-            done.append({"tool": tool, "result": result["structuredContent"]})
-            lines.append(f"{index}. {tool}: " + "\n".join(part["text"] for part in result["content"]))
-        return said("\n".join(lines), {"calls": done})
+    def _pointer(self, tool: str) -> str:
+        """What an agent with an old list of tools is told, so it can go on without connecting again."""
+        now = "Make one call for each thing" if tool == "batch" else f"Use {self.gone[tool]}"
+        return f"There is no {tool} here any more. {now}. The tools are {', '.join(listed['name'] for listed in self.tools())}."

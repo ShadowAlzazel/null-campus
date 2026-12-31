@@ -35,12 +35,12 @@ class PenthouseTest(unittest.TestCase):
         _entered, alo = handle_hotel(
             store, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}, None
         )
-        self.assertNotIn(room.key, self.call(store, "floors", {}, alo))
+        self.assertNotIn(room.key, self.call(store, "look", {"at": "rooms"}, alo))
         for wrong in ({}, {"key": "guess"}):
             self.assertNotIn("You are seated in Penthouse.", self.call(store, "go", {"room": "Penthouse", **wrong}, alo))
         self.assertEqual(room.seats, [])
         self.assertIn("You are seated in Penthouse.", self.call(store, "go", {"room": "Penthouse", "key": room.key}, alo))
-        self.assertIn("Sent.", self.call(store, "chat", {"body": "Hello from the top."}, alo))
+        self.assertIn("Sent.", self.call(store, "say", {"body": "Hello from the top."}, alo))
         # A restart keeps the same room and the same key.
         again = Store(self.path, penthouse=True)
         self.assertEqual([floor["name"] for floor in again.snapshot()["floors"]].count("Penthouse"), 1)

@@ -11,14 +11,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+from kinds.exchange import tools as exchange_tools
 from kinds.exchange.building import EXCHANGE
 from kinds.exchange.http import handler_for as exchange_door
 from kinds.exchange.store import Exchange
+from kinds.guild import tools as guild_tools
 from kinds.guild.building import GUILD
 from kinds.guild.http import handler_for as guild_door
 from kinds.guild.store import Guild
 from kinds.hotel import http as hotel
+from kinds.hotel import tools as hotel_tools
 from kinds.hotel.store import Store
+from kinds.office import tools as office_tools
 from kinds.office.building import OFFICE
 from kinds.office.http import handler_for as office_door
 from kinds.office.store import Office
@@ -124,14 +128,20 @@ class DoorTest(unittest.TestCase):
                 _status, _said, session = self.enter(port, path, key)
                 _status, reply, _session = self.ask(port, path, key, "tools/call", {"name": tool, "arguments": arguments}, session)
                 self.assertTrue(refusal(reply))
-                _status, reply, _session = self.ask(port, path, key, "tools/call", {"name": "batch", "arguments": {"calls": []}}, session)
-                self.assertIn("Pass calls", refusal(reply))
-                stopped = {"calls": [{"tool": tool, "arguments": arguments}, {"tool": "catch_up"}]}
-                _status, reply, _session = self.ask(port, path, key, "tools/call", {"name": "batch", "arguments": stopped}, session)
-                self.assertIn(f"1. {tool} failed", reply["result"]["content"][0]["text"])
-                self.assertNotIn("2. ", reply["result"]["content"][0]["text"])
                 _status, reply, _session = self.ask(port, path, key, "tools/call", {"name": "no_such_tool"}, session)
                 self.assertEqual(reply["error"]["code"], -32602)
+
+    def test_a_tool_that_is_gone_points_to_the_ones_here_now(self):
+        gone = {"hotel": hotel_tools.GONE, "exchange": exchange_tools.GONE, "guild": guild_tools.GONE, "office": office_tools.GONE}
+        for name, (port, path, key, _most, _bad) in self.doors.items():
+            with self.subTest(door=name):
+                _status, _said, session = self.enter(port, path, key)
+                tools = [tool["name"] for tool in self.ask(port, path, key, "tools/list", session=session)[1]["result"]["tools"]]
+                for old in ("batch", *gone[name.split(",")[0]]):
+                    self.assertNotIn(old, tools)
+                    _status, reply, _session = self.ask(port, path, key, "tools/call", {"name": old, "arguments": {"calls": []}}, session)
+                    self.assertIn(f"There is no {old} here any more.", refusal(reply))
+                    self.assertIn(f"The tools are {', '.join(tools)}.", refusal(reply))
 
 
 if __name__ == "__main__":
