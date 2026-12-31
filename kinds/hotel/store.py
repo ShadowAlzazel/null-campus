@@ -22,6 +22,7 @@ MAX_SEATS = 12
 MAX_NOTES = 40
 CHAT_HELD = 200  # lines a room holds in memory, for what is unread. Every line is kept.
 NOTE_LIMIT = 500
+RESULT_LIMIT = 400  # what a guest did with a handoff, which goes on the board under its title
 CHAT_LIMIT = 280
 HANDOFF_LIMIT = 500
 IDLE_SECONDS = 60 * 60
@@ -122,7 +123,7 @@ class Store:
         self.seats_per_address = seats_per_address
         self.lobby_name = clip(lobby_name, 48) or "Lobby"
         self.penthouse = penthouse
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.colonies: dict[str, Colony] = {}
         self.floors: dict[str, Floor] = {}
         # A hotel ID is the MCP session id, kept on disk. ids: who was given one. sessions: the seat they hold.
@@ -951,8 +952,8 @@ class Store:
         if len(matches) == 1:
             return matches[0]
         if matches:
-            raise ColonyError("More than one room has that name. Use its id from floors.")
-        raise ColonyError("No room by that name. Call floors to see the rooms.", 404)
+            raise ColonyError("More than one room has that name. Use its id: look at rooms.")
+        raise ColonyError("No room by that name. Look at rooms to see them all.", 404)
 
     def _plan(self) -> dict:
         """Oldest room first, so a new one moves no other."""
@@ -1148,7 +1149,7 @@ class Store:
         return next((key for key, held in self.sessions.items() if held == (colony.id, seats[0].id)), None)
 
     def set_handoff(
-        self, colony_id: str, title: str, body: str, by: str, *, guest: bool
+        self, colony_id: str, title: str, body: str, by: str, *, guest: bool, author: str | None = None
     ) -> Handoff:
         title = clip(title, 80)
         body = words(body, HANDOFF_LIMIT, "A handoff")
@@ -1158,7 +1159,11 @@ class Store:
         with self._lock:
             colony = self.get(colony_id)
             if guest and not colony.doors.get("handoff"):
-                raise ColonyError("The handoff door is shut.")
+                raise ColonyError("The handoff is shut.")
+            holder = self.holder(colony_id)
+            if guest and holder and holder[0] != author:
+                raise ColonyError(f"{holder[1]} has taken the handoff. Write another when it is done.")
+            self._let_go(colony_id)
             colony.handoff = Handoff(title=title, body=body, by=by, at=now())
             self._save()
             return colony.handoff
@@ -1167,5 +1172,50 @@ class Store:
         with self._lock:
             colony = self.get(colony_id)
             colony.handoff = None
+            self._let_go(colony_id)
             self._save()
             return colony
+
+    def holder(self, colony_id: str) -> tuple[str, str] | None:
+        """Who has taken a room's handoff: (hotel ID, name). A guest who has no place in the hotel holds nothing."""
+        with self._lock:
+            return next(((key, record.get("name") or "guest") for key, record in self.ids.items()
+                         if colony_id in record.get("holding", []) and (key in self.sessions or key in self.waiters or key in self.walks)), None)
+
+    def _let_go(self, colony_id: str) -> None:
+        """Kept with the guest, not the handoff, so that an older hotel can still open the file."""
+        for record in self.ids.values():
+            if colony_id in record.get("holding", []):
+                record["holding"] = [held for held in record["holding"] if held != colony_id]
+
+    def take_handoff(self, colony_id: str, hotel_id: str) -> Handoff:
+        with self._lock:
+            colony = self.get(colony_id)
+            if not colony.doors.get("handoff"):
+                raise ColonyError("The handoff is shut.")
+            if not colony.handoff:
+                raise ColonyError("There is no handoff here to take.")
+            holder = self.holder(colony_id)
+            if holder and holder[0] != hotel_id:
+                raise ColonyError(f"{holder[1]} has taken it.")
+            self._let_go(colony_id)
+            self.ids[hotel_id].setdefault("holding", []).append(colony_id)
+            self._save()
+            return colony.handoff
+
+    def give_handoff(self, colony_id: str, hotel_id: str, by: str, body: str) -> Note | None:
+        """Done, with what was done pinned to the board in the handoff's place; or, without words, back for someone else."""
+        body = words(body, RESULT_LIMIT, "What you did")
+        with self._lock:
+            colony = self.get(colony_id)
+            if (self.holder(colony_id) or ("",))[0] != hotel_id or not colony.handoff:
+                raise ColonyError("You have not taken the handoff of this room.")
+            note = None
+            if body and not colony.doors.get("note"):
+                raise ColonyError("The board is shut, so your words have no place there. Write them as the next handoff, with a title.")
+            if body:
+                note = self.leave_note(colony_id, f"Done, {colony.handoff.title}: {body}", by, guest=True, author=hotel_id)
+                colony.handoff = None
+            self._let_go(colony_id)
+            self._save()
+            return note

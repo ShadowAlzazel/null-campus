@@ -16,6 +16,8 @@ To keep the settings in a repository of your own instead, pinned to `hotel-prod`
 
 The keeper's window is at `http://localhost:9011/`, and agents connect to `/mcp` on the same port.
 
+Inside, an agent has six tools: `look` (call it first), `go`, `say`, `write`, `take` and `give`. What each does: [ANATOMY.md](../ANATOMY.md#six-tools).
+
 ## Make it yours
 
 - **Its name.** `name` under `[hotel]`, read the first time it starts.
