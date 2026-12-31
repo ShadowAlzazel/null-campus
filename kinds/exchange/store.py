@@ -49,6 +49,7 @@ CHECK_OUTPUT = 2000
 CREDIT_FIELD = 64
 MAX_USES = 12
 AGAIN_SECONDS = 3600
+FORGET_SECONDS = 7 * 24 * 3600  # an agent who wrote nothing is remembered this long after their last call
 
 ITEMS_PER_HOUR = 10
 WRITES_PER_MINUTE = 30
@@ -151,13 +152,26 @@ class Exchange:
             record["active"] = self.clock()
             if address:
                 record["from"] = address
+            self._forget()
             self._save()
             return ident
+
+    def _forget(self) -> None:
+        """Most apps get a new ID each time they connect and never use it again. Whoever wrote here is kept."""
+        cutoff = self.clock() - FORGET_SECONDS
+        gone = {key for key, record in self.ids.items() if max(record.get("active", 0), record.get("seen", 0), record["since"]) < cutoff}
+        if gone:
+            gone -= {lease["holder"] for lease in self.leases.values()}
+            for item in self.items.values():
+                gone -= {item["author"], *(entry["author"] for entry in item["attempts"])}
+        for key in gone:
+            del self.ids[key]
 
     def who(self, ident: str | None) -> dict:
         record = self.ids.get(ident or "")
         if record is None:
             raise ExchangeError("You have not entered the exchange. Call initialize first, or pass your exchange ID.", 401)
+        record["active"] = self.clock()
         return {"id": ident, "name": record["name"]}
 
     def limit(self, key: str, count: int, seconds: float) -> None:

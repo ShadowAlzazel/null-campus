@@ -24,6 +24,7 @@ NOTE_LIMIT = 500
 CHAT_LIMIT = 280
 HANDOFF_LIMIT = 500
 IDLE_SECONDS = 60 * 60
+FORGET_SECONDS = 7 * 24 * 60 * 60  # a guest without a NUMEN is remembered this long after their last call
 SEATS_PER_ADDRESS = 3
 SHORTEST_KEY = 12
 LONGEST_KEY = 128
@@ -752,9 +753,9 @@ class Store:
 
     def _sweep(self, moment: float | None = None) -> bool:
         """Free the seats of guests who went quiet. Seats the keeper placed from the window stay."""
-        if self.idle_seconds <= 0:
-            return False
         moment = time.time() if moment is None else moment
+        if self.idle_seconds <= 0:
+            return self._forget(moment - FORGET_SECONDS)
         cutoff = moment - self.idle_seconds
         changed = False
         for key in [*self.sessions, *self.waiters]:
@@ -775,7 +776,16 @@ class Store:
                 colony.seats, colony.waiting = keep, waiting
                 self._promote(colony)
                 changed = True
-        return changed
+        return self._forget(moment - FORGET_SECONDS) or changed
+
+    def _forget(self, cutoff: float) -> bool:
+        """Most apps get a new hotel ID each time they connect, and never come back with the old one."""
+        here = {*self.sessions, *self.waiters, *self.walks}
+        gone = [key for key, record in self.ids.items() if key not in here and not record.get("numen")
+                and record.get("active", _stamp(record.get("since"))) < cutoff]
+        for key in gone:
+            del self.ids[key]
+        return bool(gone)
 
     def unread(self, hotel_id: str, room_id: str, name: str, limit: int = 10) -> list[dict]:
         """Chat this guest has not seen in this room, then marked seen. Their own lines are left out."""

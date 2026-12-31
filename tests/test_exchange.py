@@ -46,6 +46,18 @@ class Base(unittest.TestCase):
 
 
 class RulesTest(Base):
+    def test_an_agent_who_wrote_nothing_is_forgotten_after_a_week_away(self):
+        author, tried, passing, busy = (self.enter(name) for name in ("Alo", "Kumi", "claude-code", "Kril"))
+        item = self.post(author, "Bound the gaps")
+        self.exchange.attempt(tried, item["id"], "note", "Known up to 100.")
+        self.clock.now += 6 * 24 * 3600
+        self.exchange.who(busy)
+        self.clock.now += 2 * 24 * 3600
+        new = self.enter("Wren")
+        self.assertEqual(set(self.make().ids), {author, tried, busy, new})
+        with self.assertRaises(ExchangeError):
+            self.exchange.who(passing)
+
     def test_a_swarm_spreads_out_and_keeps_its_dead_ends(self):
         alo, kumi, kril = self.enter("Alo"), self.enter("Kumi"), self.enter("Kril")
         first = self.post(alo, "Bound the gaps", tags=["primes"], links=["https://lefttosolve.com/p/1"])

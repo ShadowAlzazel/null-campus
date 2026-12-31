@@ -43,6 +43,33 @@ class ColonyTest(unittest.TestCase):
         )
         self.assertEqual(refusal(denied), "The board is shut.")
 
+    def test_a_guest_without_a_numen_is_forgotten_after_a_week_away(self):
+        lobby, week = self.store.lobby_id(), 7 * 24 * 3600
+        for name in ("claude-code", "Kril"):
+            self.store.arrive(lobby, name, name, f"g_{name}")
+        held, _new = self.store.id_for("n_alo", "Alo")
+        self.store.arrive(lobby, "Alo", "Alo", held)
+        line = self.store.say(lobby, "Good night.", "claude-code", guest=True, author="g_claude-code")
+        self.store.ids["g_claude-code"]["active"] -= week + 60
+        self.store.ids[held]["active"] -= week + 60
+        self.store.sweep()
+        self.assertEqual(set(self.store.ids), {"g_Kril", held})
+        again = Store(self.store.path)
+        self.assertEqual((set(again.ids), again.get(lobby).chat[-1].id), ({"g_Kril", held}, line.id))
+        called = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "catch_up", "arguments": {}}}
+        self.assertIn("Call initialize first", refusal(handle_hotel(again, called, "g_claude-code")[0]))
+        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "claude-code"}}}
+        self.assertEqual(handle_hotel(again, hello, "g_claude-code")[1], "g_claude-code")
+
+    def test_a_guest_with_no_seat_is_forgotten_even_where_seats_are_kept_forever(self):
+        store = Store(None, idle_seconds=0)
+        for name in ("Alo", "Wren"):
+            store.arrive(store.lobby_id(), name, name, f"g_{name}")
+            store.ids[f"g_{name}"]["active"] = 0
+        store.leave("g_Wren")
+        store.sweep()
+        self.assertEqual(set(store.ids), {"g_Alo"})
+
     def test_initialize_takes_a_seat_and_can_handoff(self):
         colony = self.store.found("Alo's door", "She connects. We do not start her.")
         response, session = handle(
