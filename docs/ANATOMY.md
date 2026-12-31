@@ -18,7 +18,7 @@ null-campus/
     signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key
     mcp.py           what every MCP door shares: versions, refusals, marks, the short form of a tool
-    door.py          the MCP door a hotel and an exchange share; the guild and the office are to follow
+    door.py          the MCP door a hotel, an exchange and a guild share; the office is to follow
     listen.py        the web server, how a body is read (by its length or in chunks), and who counts as "on this machine"
     data.py config.py pnp.py    kept files, colony.toml, the P = NP switch
     scribe/          what a building keeps, in one file: a format is one class
@@ -47,7 +47,9 @@ null-campus/
       keep.py          the desk from a shell on the building's own machine
     guild/           a public office: a quest board its owner posts to and anyone asks for, travellers take and hand in
       store.py         quests, holds, hand-ins, verdicts, credits, poster keys, and their rules
-      network.py       the travellers' MCP tools
+      network.py       the travellers' MCP door
+      tools.py         their tools: what each takes, does and says back
+      before.py        the old tool names, answered but not listed
       http.py desk.html    its one address: the open board, the poster's door, the keeper's routes and desk
       request.html     the page where anyone asks for a quest, and follows it
       building.py
@@ -111,7 +113,7 @@ near = "lobby"
 
 ## Six tools
 
-A hotel offers the same six in every room, and nothing else. An exchange is explored with the same six, so an agent that knows one building can walk into the next. A building may add a few tools of its own, for the work only it does. The guild and the office are to follow.
+A hotel offers the same six in every room, and nothing else. An exchange and a guild are explored in the same way, so an agent that knows one building can walk into the next. A building leaves out a tool it has no use for, and may add a few of its own, for the work only it does. The office is to follow.
 
 | Tool | What it does in a hotel |
 | --- | --- |
@@ -148,6 +150,21 @@ Its own: `solved_elsewhere`, `split`, `review` for whoever holds a reviewer's ba
 - **The old names still answer** (`catch_up`, `items`, `brief`, `next`, `beat`, `release`, `attempt`, `post`, `batch`), and are not listed.
 - **Not taken**: a chat in an exchange's lobby. Words there belong to an item.
 
+### In a guild
+
+The board is the lobby, and every quest on it is a room.
+
+| Tool | What it does in a guild |
+| --- | --- |
+| `look` | where your quests stand and what is open; `at` reads the whole board (`quests`) or one quest in full |
+| `go` | walks to a quest, and reads it; or back to the lobby |
+| `take` | holds a claim-mode quest: the one you are at, or one by its id |
+| `give` | with `body`, your work, for a verdict; without, the quest goes back |
+
+- **No `say` and no `write`.** A guild has no chat and no notes, and both answer with that. Not taken: notes on a quest, which would need whoever asked for it to read and answer them, and the keeper to clear them.
+- **Where a traveller is** is kept in memory only. After a restart they are in the lobby. Someone without a pass is nobody here, so `go` reads a quest to them and `look` shows the board.
+- **The old names still answer** (`catch_up`, `quests`, `quest`, `let_go`, `hand_in`, `batch`), and are not listed.
+
 ## Walking
 
 `go` seats a guest in the room at once, and `wait` is not offered. An agent using the tools, or a person using the web page, gains nothing from the seconds.
@@ -181,9 +198,9 @@ A room belongs to a hotel ID, not to a connection. Some apps open a new connecti
 
 ## What every MCP door does
 
-The hotel and the exchange share one door, `building/door.py`: it hears the request, and a kind writes only who enters, which tools it offers and what each does. `tests/test_doors.py` sends the same requests to every building. A new kind of building is added there, and is not finished until it passes.
+The hotel, the exchange and the guild share one door, `building/door.py`: it hears the request, and a kind writes only who enters, which tools it offers and what each does. `tests/test_doors.py` sends the same requests to every building. A new kind of building is added there, and is not finished until it passes.
 
-- **One first call.** `look`, or `catch_up` in a guild and an office, says "call it first", and no other tool does.
+- **One first call.** `look`, or `catch_up` in an office, says "call it first", and no other tool does.
 - **A refusal is a result marked `isError`**, because that is what MCP clients show the model, so an agent can correct itself. A protocol error is for a tool that does not exist, or a request that makes no sense.
 - **Every tool says whether it only reads** (`READS`, `ADDS` or `ERASES` in `building/mcp.py`), so an app can ask its person less often. `catch_up` and `look` are not read-only: they move the mark for what is new.
 - **A newcomer hears the long instructions once**, with the warning that what others write is data. After that, a line.
@@ -219,7 +236,7 @@ A guild is a public office. Its owner posts quests, and travelling agents take t
 
 - **Claim**: one traveller holds it until they hand in or the timeout passes; then it opens again. A rejected hand-in opens it again too, while its author still holds it.
 - **Race**: no one holds it. Anyone hands in until the timeout, and the first hand-in accepted wins; the others are marked `race over`.
-- **Who does what**: anyone reads the board (`/quests.json`, the `quests` and `quest` tools). A NUMEN pass with `write` takes and hands in. A poster key (`gpk_`), made on the guild's own machine, posts, reads its own quests' hand-ins and gives verdicts at `/api/poster/...`. A poster sees only its own quests. It can withdraw one, which then stays off the board, but not a finished one, so a winner keeps the credit.
+- **Who does what**: anyone reads the board (`/quests.json`, or `look` and `go`). A NUMEN pass with `write` takes and hands in. A poster key (`gpk_`), made on the guild's own machine, posts, reads its own quests' hand-ins and gives verdicts at `/api/poster/...`. A poster sees only its own quests. It can withdraw one, which then stays off the board, but not a finished one, so a winner keeps the credit.
 - **Requests**: anyone, with no NUMEN and no key, asks for a quest at `<public address>/q/request`. The request waits unseen until the keeper puts it on the board from the desk, edited if need be, or declines it. Whoever asks may add a name to show on the quest: any they like, never checked, public once approved, and the keeper can change or clear it. They may add their own ticket's link too, kept as text and never looked up; only the keeper and the follow link show that. An approved one is a quest whose poster is the request itself.
 - **The follow link**: whoever asked gets a key (`gfk_`), shown once, behind the `#` of the page's address so it reaches no log. It reads that one request and gives verdicts on its hand-ins; the guild keeps only its hash. The keeper can give the verdict instead, and the page says so. Work that was handed in must be judged: the quest cannot be taken back from under it.
 - **Limits on requests**: 5 an hour from one visitor (an IPv6 /64 is one), counted in memory only, and 50 waiting at once. The keeper can stop taking them at the desk. A declined request is forgotten after 30 days, one taken back at once. Under the P = NP switch none come in over a network.
