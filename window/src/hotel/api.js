@@ -14,6 +14,8 @@ export const addFloor = (name) => request("/api/floors", { method: "POST", body:
 export const renameFloor = (id, name) =>
   request(`/api/floors/${id}/name`, { method: "POST", body: { name } });
 
+export const removeFloor = (id) => request(`/api/floors/${id}`, { method: "DELETE" });
+
 export async function foundColony(name, intent, occupied = false, capacity = 4, floor = "") {
   const colony = await request("/api/colonies", {
     method: "POST",
@@ -54,6 +56,8 @@ export const CHAT_LIMIT = 280;
 
 export const sendChat = (id, body, to = "") =>
   request(`/api/colonies/${id}/chat`, { method: "POST", body: { body, by: "keeper", to } });
+
+export const olderChat = (id, before) => request(`/api/colonies/${id}/chat?before=${encodeURIComponent(before)}`);
 
 export const setHandoff = (id, title, body) =>
   request(`/api/colonies/${id}/handoff`, { method: "POST", body: { title, body, by: "keeper" } });

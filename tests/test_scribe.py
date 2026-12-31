@@ -204,6 +204,9 @@ class OlderChatDoorTest(FolderCase):
             self.assertEqual([line["body"] for line in page["chat"]], [f"Study {n}." for n in range(10, 60)])
             self.assertTrue(page["older"])
             self.assertNotIn("author", json.dumps(page))
+            with urlopen(f"http://127.0.0.1:{server.server_port}/api/colonies/{room.id}/chat?before={last.id}") as answer:
+                keeper = json.load(answer)["chat"]
+            self.assertEqual((keeper[-1]["body"], keeper[-1]["to"], len(keeper)), ("Only for Bee.", "Bee", 50))
             self.assertEqual(ask(room, quiet.chat[-1].id), {"chat": [], "older": False})
             with self.assertRaises(HTTPError) as refused:
                 ask(quiet, quiet.chat[-1].id)

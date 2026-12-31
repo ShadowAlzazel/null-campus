@@ -74,7 +74,7 @@
       <div>
         <p class="eyebrow">Hotel</p>
         <h1 class="display">Keeper</h1>
-        <p class="lede">Guests cannot add rooms. The keeper key is printed when the hotel starts, and kept in its hotel.json.</p>
+        <p class="lede">The keeper key is printed when the hotel starts, and kept in its hotel.json.</p>
       </div>
     </header>
     <form
@@ -115,17 +115,19 @@
     {#if view === "floors"}
       <Floors {floors} guests={hotel.guests} onOpen={go} onChanged={load} />
     {:else if view === "hall"}
-      <Hall floor={floorAt} onOpenRoom={go} onChanged={load} />
+      <Hall floor={floorAt} onOpenRoom={go} onChanged={load} onGone={() => go("floors")} />
     {:else if view === "room"}
-      <Lobby
-        colony={roomAt}
-        floorName={roomFloor?.name ?? ""}
-        onChanged={load}
-        onGone={() => {
-          go(roomFloor?.id ?? "floors");
-          load();
-        }}
-      />
+      {#key roomAt.id}
+        <Lobby
+          colony={roomAt}
+          floorName={roomFloor?.name ?? ""}
+          onChanged={load}
+          onGone={() => {
+            go(roomFloor?.id ?? "floors");
+            load();
+          }}
+        />
+      {/key}
     {:else if lobby}
       <Lobby colony={lobby} isLobby hotelName={hotel.name} guests={hotel.guests} onOpenRoom={go} onChanged={load} />
     {/if}

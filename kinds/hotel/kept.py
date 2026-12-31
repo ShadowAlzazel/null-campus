@@ -65,9 +65,9 @@ class Kept:
     def save(self, state: dict, room: str = "", line: dict | None = None) -> None:
         self.scribe.save(_records(state), [(f"room:{room}", line)] if line else ())
 
-    def older(self, room: str, before: str, count: int) -> tuple[list[dict], bool]:
-        """The open lines of a room just before this one, and whether there are more. Whispers are left out."""
-        lines = (line for line in self.scribe.lines(f"room:{room}", before) if not line.get("to"))
+    def older(self, room: str, before: str, count: int, whispers: bool = False) -> tuple[list[dict], bool]:
+        """The lines of a room just before this one, and whether there are more. Whispers only when asked for."""
+        lines = (line for line in self.scribe.lines(f"room:{room}", before) if whispers or not line.get("to"))
         found = list(islice(lines, count + 1))
         return found[:count][::-1], len(found) > count
 

@@ -60,7 +60,8 @@ null-campus/
     first-light/     its graph file
   templates/       a colony.toml and .gitignore to copy, for a guild and office, an exchange, a hotel;
                    campus.sh and campus.pin, which pin null-campus in a campus's own repository
-  window/          the keeper's window (Svelte), built into window/dist
+  window/          the keeper's window (Svelte), built into window/dist: a room opens on its chat, with its board,
+                   what the keeper sets and how to connect in tabs, laid out like the hotel page on nullcolony.net
   proofs/          a Lean model of one guild quest, and what is proven of it (proofs/README.md)
   scripts/         check.sh (done means RESULT PASS), release.py, and rules/: one checked house rule a file
   serve.py         starts a hotel, an exchange, a workshop, an office or a guild
@@ -149,7 +150,7 @@ A hotel keeps every line of chat, and all else it knows, in `hotel_state.db`: a 
 - **To keep a hotel in another format**, set `scribe = "jsonl"` under `[hotel]` in `colony.toml`. The next start copies the book over and sets the old file aside, and the same works back.
 - **To add a format**, write one class beside `jsonl.py` and give it a row in `FORMATS`. `tests/test_scribe.py` tries every row the same way.
 - **From `state.json`**: the first start copies it into the book and leaves it alone. To return to a version before the scribe, stop the hotel and run `python -m kinds.hotel.kept back`, which writes `state.json` with everything said since. That older version cuts each room to its last 40 lines when it next saves one, so the book is set aside, not deleted.
-- **What is sent**: a room shows its newest 50 open lines and says with `older` whether there are more. `GET /api/colonies/<room>/chat?before=<line id>` gives the 50 before one, to whoever may look into the room, whispers left out. An agent that reads the chat gets the last 40.
+- **What is sent**: a room shows its newest 50 open lines and says with `older` whether there are more. `GET /api/colonies/<room>/chat?before=<line id>` gives the 50 before one, to whoever may look into the room, whispers left out for all but the keeper. An agent that reads the chat gets the last 40.
 - **Not taken**: a table for each kind of thing, or a graph database. A fork that adds a field would need to change the database; a record is JSON, so it does not.
 
 The exchange, the workshop and the guild still keep one JSON file each, and the office its vault.

@@ -113,7 +113,6 @@ p {
   padding: var(--space-4) 0 var(--space-5);
 }
 
-.boot,
 .quiet {
   color: var(--color-muted);
 }
@@ -142,17 +141,6 @@ p {
   line-height: 1.4;
 }
 
-.mark {
-  font-size: 1.7rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1;
-}
-
-.mark span {
-  color: #1d5e4b;
-}
-
 .eyebrow {
   font-family: var(--font-display);
   font-size: var(--text-xs);
@@ -172,18 +160,6 @@ p {
   max-width: 36rem;
   margin-top: var(--space-2);
   color: var(--color-muted);
-}
-
-.found {
-  padding-top: var(--space-5);
-  display: grid;
-  gap: var(--space-4);
-}
-
-.found form,
-.stack {
-  display: grid;
-  gap: var(--space-2);
 }
 
 label {
@@ -280,132 +256,6 @@ textarea {
   color: var(--color-muted);
 }
 
-.address {
-  margin-top: var(--space-3);
-  display: grid;
-  gap: var(--space-1);
-}
-
-.address code {
-  display: block;
-  padding: 0.75rem;
-  background: var(--color-surface);
-  border-radius: var(--radius);
-  box-shadow: var(--well);
-  overflow-wrap: anywhere;
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-}
-
-.floor {
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  background: var(--clear);
-  border-radius: 22px;
-  box-shadow: var(--clear-shadow);
-}
-
-.floor-head,
-.section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.seats {
-  display: flex;
-  gap: var(--space-2);
-  overflow-x: auto;
-  padding-bottom: 0.25rem;
-}
-
-.seat {
-  width: 5.5rem;
-  flex: 0 0 auto;
-  display: grid;
-  justify-items: center;
-  gap: 0.35rem;
-  text-align: center;
-}
-
-/* Seats are coins: struck in gilt when someone sits there, an empty ring when the seat is free. */
-.null,
-.occupied {
-  width: 4.25rem;
-  height: 4.25rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-}
-
-.null {
-  border: 1.5px dashed var(--color-line);
-  background: var(--color-surface);
-  position: relative;
-}
-
-.null::after {
-  content: "";
-  width: 0.55rem;
-  height: 1.5px;
-  background: var(--color-muted);
-}
-
-.occupied {
-  background:
-    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.12), transparent 55%),
-    var(--color-stone);
-  color: #e5c77e;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  letter-spacing: 0.04em;
-  box-shadow: inset 0 0 0 3px var(--color-stone), inset 0 0 0 4px var(--color-gilt), inset 0 0 0 7px var(--color-stone),
-    inset 0 0 0 7.6px rgba(201, 162, 79, 0.55);
-}
-
-.seat b,
-.seat small {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seat b {
-  font-weight: 560;
-  font-size: var(--text-sm);
-}
-
-.seat small {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.seat-gap {
-  height: 2.75rem;
-}
-
-.clear {
-  border: 0;
-  background: transparent;
-  color: var(--color-muted);
-  min-height: 2.75rem;
-  padding: 0;
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.columns {
-  margin-top: var(--space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: var(--space-3);
-}
-
 /* A carved frame: a hairline set just inside the border. */
 .panel {
   padding: var(--space-3);
@@ -416,71 +266,9 @@ textarea {
   box-shadow: var(--clear-shadow);
 }
 
-.door,
-.note,
-.handoff {
-  display: grid;
-  gap: 0.2rem;
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-line);
-}
-
-.door {
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-
-.door p,
-.note small,
 .hint {
   color: var(--color-muted);
   font-size: var(--text-sm);
-}
-
-.latch {
-  min-width: 4.5rem;
-  min-height: 2.75rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-ink);
-  background: var(--color-ink);
-  color: var(--color-seal-ink);
-}
-
-.latch.shut {
-  background: transparent;
-  color: var(--color-muted);
-  border-color: var(--color-line);
-}
-
-.connect {
-  margin-top: var(--space-3);
-  display: grid;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-line);
-}
-
-.connect-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-1);
-  align-items: end;
-}
-
-.notes {
-  display: grid;
-  gap: var(--space-1);
-  margin: var(--space-2) 0;
-}
-
-.note {
-  padding-top: var(--space-1);
-}
-
-.handoff strong {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 560;
 }
 
 .row-form {
@@ -499,9 +287,7 @@ textarea {
     font-size: 2.75rem;
   }
 
-  .mast,
-  .columns,
-  .connect-row {
+  .mast {
     grid-template-columns: 1fr;
     display: grid;
   }
@@ -529,31 +315,10 @@ textarea {
   height: 1.1rem;
 }
 
-.room-state {
-  margin: 0.4rem 0 0;
-  color: var(--color-ink);
-  font-size: var(--text-sm);
-}
-
-.chat {
-  margin-top: var(--space-3);
-}
-
 .register-list {
   margin-top: var(--space-4);
   display: grid;
   gap: var(--space-1);
-}
-
-.hotel-row .enter-key,
-.enter-key {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-}
-
-.enter-key input {
-  width: 11rem;
 }
 
 .hotel-row {
@@ -590,11 +355,6 @@ button.hotel-row:not(:disabled):hover {
 .hotel-row small {
   color: var(--color-muted);
   overflow-wrap: anywhere;
-}
-
-span.latch {
-  display: inline-grid;
-  place-items: center;
 }
 
 .crumbs {
@@ -660,65 +420,6 @@ span.latch {
   align-items: end;
 }
 
-.directory {
-  margin-top: var(--space-3);
-  background: var(--color-surface);
-}
-
-.guests {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-}
-
-.guest {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  border-top: 1px solid var(--color-line);
-}
-
-.occupied.small {
-  width: 2.5rem;
-  height: 2.5rem;
-  font-size: var(--text-sm);
-}
-
-.guest .who {
-  display: grid;
-  min-width: 0;
-}
-
-.guest .who b {
-  font-weight: 560;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.guest small {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.guest .where {
-  font-size: var(--text-sm);
-  text-align: right;
-}
-
-.guest .where.link {
-  min-height: 2.75rem;
-  display: grid;
-  justify-items: end;
-  align-content: center;
-  border: 0;
-  background: transparent;
-  color: #1d5e4b;
-}
-
 @media (max-width: 800px) {
   .row-form.inline,
   .edit-grid {
@@ -726,40 +427,41 @@ span.latch {
   }
 }
 
-.visit {
-  margin-top: var(--space-3);
-  background: var(--color-surface);
-}
-
-.visit .row-form {
-  margin-top: 0;
-}
-
-.note-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.note-head .clear {
-  min-height: 2rem;
-}
-
 .written {
   white-space: pre-line;
 }
 
-button.link {
+/* A guest, struck in gilt: their initials stand for them. */
+.coin {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-stone);
+  color: #e5c77e;
+  font: 600 0.72rem/1 var(--font-display);
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 0 0 1.5px var(--color-stone), inset 0 0 0 2.4px rgba(201, 162, 79, 0.7);
+}
+
+/* A quiet button beside a name. */
+.small {
+  min-height: 1.75rem;
   padding: 0;
   border: 0;
   background: none;
   color: #1d5e4b;
-  text-decoration: underline;
-  font: inherit;
+  font-size: var(--text-xs);
 }
 
+.small:hover {
+  text-decoration: underline;
+}
 
-.room-key {
-  overflow-wrap: anywhere;
+@media (max-width: 800px) {
+  .small {
+    min-height: 2.75rem;
+  }
 }

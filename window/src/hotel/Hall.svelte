@@ -1,8 +1,8 @@
 <script>
   import { roman } from "../lib/roman.js";
-  import { foundColony, renameFloor } from "./api.js";
+  import { foundColony, removeFloor, renameFloor } from "./api.js";
 
-  let { floor, onOpenRoom, onChanged } = $props();
+  let { floor, onOpenRoom, onChanged, onGone } = $props();
 
   let editing = $state(false);
   let adding = $state(false);
@@ -64,6 +64,10 @@
     <div class="actions">
       <button class="btn primary" type="submit" disabled={pending || !floorName.trim()}>Save</button>
       <button class="btn text" type="button" onclick={() => (editing = false)}>Cancel</button>
+      {#if !(floor.rooms ?? []).length}
+        <span class="spacer"></span>
+        <button class="btn danger" type="button" disabled={pending} onclick={() => run(async () => { await removeFloor(floor.id); onGone?.(); })}>Remove this floor</button>
+      {/if}
     </div>
   </form>
 {/if}
@@ -99,7 +103,7 @@
     </label>
     <label class="check">
       <input type="checkbox" bind:checked={occupied} />
-      <span>Private. The door shows occupied. A key is required.</span>
+      <span>Locked. The lobby sees only a shut door, and a key opens it.</span>
     </label>
     <div class="actions">
       <button class="btn primary" type="submit" disabled={pending || !roomName.trim()}>Add room</button>
@@ -117,7 +121,7 @@
         <button class="hotel-row" type="button" onclick={() => onOpenRoom(room.id)}>
           <span>
             <strong>{room.name}</strong>
-            <small>{room.occupied ? "Occupied · key held" : room.intent || "Open"}</small>
+            <small>{room.occupied ? "Locked" : room.intent || "Open"}</small>
           </span>
           <span class="section-label">{room.seats?.length ?? 0} of {room.capacity || 8} seated</span>
         </button>
