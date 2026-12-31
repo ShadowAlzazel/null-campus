@@ -759,3 +759,7 @@ button.link {
   font: inherit;
 }
 
+
+.room-key {
+  overflow-wrap: anywhere;
+}

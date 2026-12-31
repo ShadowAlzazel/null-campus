@@ -25,6 +25,8 @@ CHAT_LIMIT = 280
 HANDOFF_LIMIT = 500
 IDLE_SECONDS = 60 * 60
 SEATS_PER_ADDRESS = 3
+SHORTEST_KEY = 12
+LONGEST_KEY = 128
 KEY_TRIES = 10
 KEY_WINDOW = 300
 
@@ -49,6 +51,22 @@ def words(value: str, limit: int, kind: str) -> str:
     if len(text) > limit:
         raise ColonyError(f"{kind} holds up to {limit} characters. This one has {len(text)}. Split it, or say less.")
     return text
+
+
+def _same(held: str | None, given: str | None) -> bool:
+    """Compared as bytes, in constant time: a guest may type letters a key never has."""
+    return bool(held and given) and secrets.compare_digest(held.encode("utf-8"), given.strip().encode("utf-8", "surrogatepass"))
+
+
+def why_cannot_be_key(key: str) -> str:
+    """Why the keeper cannot set this as a room's key, or "" when they can. It must survive a web header."""
+    if not SHORTEST_KEY <= len(key) <= LONGEST_KEY:
+        return f"A key has {SHORTEST_KEY} to {LONGEST_KEY} characters. This one has {len(key)}."
+    if not re.fullmatch(r"[!-~]+", key):
+        return "A key has plain letters, digits and punctuation, and no spaces."
+    if len(set(key)) < 5:
+        return "That key repeats itself too much. Use at least 5 different characters."
+    return ""
 
 
 def _stamp(value) -> float:
@@ -471,6 +489,32 @@ class Store:
             self._save()
             return colony
 
+    def lock(self, colony_id: str, key: str = "") -> Colony:
+        """The keeper locks a room, or changes its key: to this one, or a new random one. Who is inside stays."""
+        key = key.strip()
+        if key and (why := why_cannot_be_key(key)):
+            raise ColonyError(why)
+        with self._lock:
+            colony = self.get(colony_id)
+            if colony is self._lobby_colony():
+                raise ColonyError("The lobby stays open. Guests enter there.")
+            if key and any(_same(other.key, key) for other in self.colonies.values() if other is not colony):
+                raise ColonyError("Another room has that key. A key opens one room.")
+            colony.private, colony.key = True, key or secrets.token_urlsafe(24)
+            colony.doors["who"] = False
+            self._save()
+            return colony
+
+    def unlock(self, colony_id: str) -> Colony:
+        """Anyone may come in, and read the board and all the chat but whispers."""
+        with self._lock:
+            colony = self.get(colony_id)
+            if colony.private:
+                colony.private, colony.key = False, None
+                colony.doors["who"] = True
+                self._save()
+            return colony
+
     def _check_key_limit(self, address: str | None) -> None:
         bucket = address or "*"
         moment = self.clock()
@@ -499,7 +543,7 @@ class Store:
                 raise ColonyError("This room is occupied.", 401)
             matched = None
             for colony in self.colonies.values():
-                if colony.private and colony.key and secrets.compare_digest(colony.key, secret):
+                if colony.private and _same(colony.key, secret):
                     matched = colony
             if matched is not None:
                 return matched
@@ -512,7 +556,7 @@ class Store:
         with self._lock:
             if address is not None:
                 self._check_key_limit(address)
-            ok = bool(key and colony.key) and secrets.compare_digest(colony.key, key.strip())
+            ok = _same(colony.key, key)
             if not ok and address is not None:
                 self._record_wrong_key(address)
             return ok

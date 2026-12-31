@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from building import config
 from kinds.hotel.network import handle_hotel
-from kinds.hotel.store import Store
+from kinds.hotel.store import ColonyError, Store
 
 
 class PenthouseTest(unittest.TestCase):
@@ -45,6 +45,30 @@ class PenthouseTest(unittest.TestCase):
         again = Store(self.path, penthouse=True)
         self.assertEqual([floor["name"] for floor in again.snapshot()["floors"]].count("Penthouse"), 1)
         self.assertEqual(again.find_room("Penthouse").key, room.key)
+
+    def test_the_keeper_sets_the_key_and_the_old_one_stops_working(self):
+        store = Store(self.path, penthouse=True)
+        room, study = store.find_room("Penthouse"), store.found("Study", "Heads down", private=True)
+        old, mine = room.key, "Moonlit-harbour-77"
+        store.lock(room.id, mine)
+        self.assertFalse(store.key_ok(room, old))
+        self.assertTrue(store.key_ok(room, mine))
+        self.assertFalse(store.key_ok(room, "Moonlit-härbour-77"))
+        for bad in ("short", "has a space in it", "härbour-moonlit", "aaaaaaaaaaaaaaaa", "x" * 129):
+            with self.assertRaises(ColonyError, msg=bad):
+                store.lock(room.id, bad)
+        with self.assertRaises(ColonyError):
+            store.lock(study.id, mine)
+        with self.assertRaises(ColonyError):
+            store.lock(store.lobby_id(), "Any-other-key-9")
+        self.assertEqual(Store(self.path, penthouse=True).find_room("Penthouse").key, mine)
+        store.lock(room.id)
+        self.assertNotIn(room.key, (old, mine))
+        # Unlocked, it is a room like any other, and locks again.
+        store.unlock(study.id)
+        self.assertIn("seats", next(item for item in store.snapshot()["colonies"] if item["name"] == "Study"))
+        store.lock(study.id, mine)
+        self.assertNotIn("seats", next(item for item in store.snapshot()["colonies"] if item["name"] == "Study"))
 
     def test_a_hotel_has_none_unless_its_settings_say_so(self):
         store = Store(self.path, lobby_name="First Light Lobby")

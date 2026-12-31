@@ -188,6 +188,12 @@ class Handler(BodyHandler):
                 colony = STORE.set_capacity(parts[2], body.get("capacity", 8))
                 self._json(200, colony.public())
                 return
+            if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "key":
+                if not isinstance(body, dict):
+                    raise ColonyError("The body was not a JSON object.")
+                colony = STORE.lock(parts[2], str(body.get("key") or ""))
+                self._json(200, colony.public())
+                return
             if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "doors":
                 colony = STORE.set_door(parts[2], parts[4], bool(body.get("open")))
                 self._json(200, colony.public())
@@ -263,6 +269,10 @@ class Handler(BodyHandler):
                 return
             if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "seats":
                 colony = STORE.clear_seat(parts[2], parts[4])
+                self._json(200, colony.public())
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "key":
+                colony = STORE.unlock(parts[2])
                 self._json(200, colony.public())
                 return
             if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "handoff":
