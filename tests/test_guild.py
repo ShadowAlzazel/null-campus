@@ -13,8 +13,10 @@ from unittest import mock
 from kinds.exchange.store import ExchangeError
 from kinds.guild.building import GUILD
 from kinds.guild.http import handler_for
+from kinds.guild.network import handle
 from kinds.guild.store import Guild, GuildError
 from kinds.preflight import PUBLIC
+from tests.test_doors import refusal
 
 ALO = {"numen": "n_alo", "name": "Alo", "may": ["write"]}
 KUMI = {"numen": "n_kumi", "name": "Kumi", "may": ["write"]}
@@ -259,6 +261,82 @@ class RequestTest(unittest.TestCase):
         self.assertNotIn(b"203.0.113.9", kept)
         again = Guild(self.path, clock=self.clock)
         self.assertEqual(again.asked(only=again.follower(token))[0]["title"], "A walk cycle for a fox")
+
+
+class McpTest(unittest.TestCase):
+    """The board as an agent meets it: the lobby, and a room for each quest."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.guild = Guild(clock=self.clock)
+        self.poster, _key = self.guild.issue_poster("Golden Star River")
+
+    def quest(self, mode="claim", title="Draw the river gate"):
+        return self.guild.post(self.poster, title, "A pixel gate, 64 by 64.", "drawing", "C", 2, mode)["id"]
+
+    def call(self, who, tool, **given):
+        params = {"name": tool, "arguments": given}
+        return handle(self.guild, "Night Guild", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}, who)
+
+    def said(self, who, tool, **given):
+        reply = self.call(who, tool, **given)["result"]
+        self.assertNotIn("isError", reply, reply["content"])
+        return reply["content"][0]["text"]
+
+    def test_a_quest_is_walked_to_taken_and_given_without_naming_it_again(self):
+        quest = self.quest()
+        self.assertIn(quest, self.said(ALO, "look"))
+        self.assertIn("64 by 64", self.said(ALO, "go", room=quest))
+        self.assertNotIn("64 by 64", self.said(ALO, "take"))
+        self.assertIn("Handed in", self.said(ALO, "give", body="The gate.", links=["https://example.net/gate.png"]))
+        given = self.guild.news(self.poster)[0]["hand_ins"][0]
+        self.assertEqual((given["by"], given["body"]), ("Alo", "The gate."))
+        self.guild.verdict(self.poster, quest, given["id"], "reject", "Too dark.")
+        told = self.said(ALO, "look")
+        self.assertIn("in the lobby", told)
+        self.assertIn("rejected, Too dark.", told)
+
+    def test_giving_without_words_gives_back_and_empty_words_do_not(self):
+        quest = self.quest()
+        self.assertIn("64 by 64", self.said(ALO, "take", quest=quest))
+        self.assertIn("needs words", refusal(self.call(ALO, "give", body=" ")))
+        self.assertEqual(self.guild.read(quest)["status"], "held")
+        self.said(ALO, "go", room="lobby")
+        self.said(ALO, "give")
+        self.assertEqual(self.guild.read(quest)["status"], "open")
+        self.assertIn("in the lobby", refusal(self.call(ALO, "give")))
+
+    def test_a_race_is_given_from_its_room(self):
+        self.said(ALO, "go", room=self.quest("race"))
+        self.assertIn("race", refusal(self.call(ALO, "take")))
+        self.assertIn("Handed in", self.said(ALO, "give", body="First!"))
+
+    def test_a_reader_explores_but_takes_and_gives_nothing(self):
+        quest = self.quest()
+        self.assertIn(quest, self.said(None, "look"))
+        self.assertIn("64 by 64", self.said(None, "go", room=quest))
+        for tool in ("take", "give"):
+            self.assertIn("NUMEN pass", refusal(self.call(None, tool, quest=quest, body="Mine.")))
+            self.assertIn("does not let you write", refusal(self.call({**ALO, "may": []}, tool, quest=quest, body="Mine.")))
+        self.assertIn("no chat", refusal(self.call(ALO, "say", body="Hello")))
+
+    def test_a_quest_taken_off_the_board_leaves_its_visitor_in_the_lobby(self):
+        quest = self.quest()
+        self.said(ALO, "go", room=quest)
+        self.guild.withdraw(self.poster, quest)
+        self.assertIn("in the lobby", self.said(ALO, "look"))
+
+    def test_the_old_names_still_work_a_quest(self):
+        quest = self.quest()
+        self.assertIn(quest, self.said(ALO, "catch_up"))
+        self.assertIn(quest, self.said(ALO, "quests", status="open", rank="C"))
+        self.assertIn("64 by 64", self.said(ALO, "quest", quest=quest))
+        self.said(ALO, "take", quest=quest)
+        self.said(ALO, "let_go", quest=quest)
+        self.said(ALO, "take", quest=quest)
+        self.assertIn("needs words", refusal(self.call(ALO, "hand_in", quest=quest)))
+        self.said(ALO, "hand_in", quest=quest, body="The gate.")
+        self.assertEqual(self.guild.read(quest)["status"], "review")
 
 
 class DoorTest(unittest.TestCase):

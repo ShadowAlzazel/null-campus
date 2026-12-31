@@ -77,6 +77,7 @@ class Guild:
         self.requests: dict[str, dict] = state["requests"]
         self.taking = state.get("taking", True)
         self._asked: dict[str, list[float]] = {}
+        self._at: dict[str, str] = {}  # the quest each traveller is at. Never written down
 
     def _save(self) -> None:
         self.kept.save({"quests": self.quests, "posters": self.posters, "requests": self.requests, "taking": self.taking})
@@ -122,7 +123,7 @@ class Guild:
     def _quest(self, quest_id: str) -> dict:
         quest = self.quests.get(str(quest_id or "").strip())
         if quest is None or quest["status"] == "withdrawn":
-            raise GuildError("No quest by that id. Call quests to look.", 404)
+            raise GuildError("No quest by that id. Look at quests to see the board.", 404)
         return quest
 
     def _owned(self, poster: dict, quest_id: str) -> dict:
@@ -325,12 +326,23 @@ class Guild:
 
     # What a traveller does. A traveller is the account a NUMEN pass names: {"numen", "name"}.
 
+    def place(self, traveller: dict | None) -> str | None:
+        """The quest this traveller is at, while it is on the board. None for the lobby, and for a reader."""
+        at = self._at.get(traveller["numen"]) if traveller else None
+        return at if at in self.quests and self.quests[at]["status"] != "withdrawn" else None
+
+    def stand(self, traveller: dict | None, quest_id: str | None) -> None:
+        if traveller and quest_id:
+            self._at[traveller["numen"]] = quest_id
+        elif traveller:
+            self._at.pop(traveller["numen"], None)
+
     def take(self, traveller: dict, quest_id: str) -> dict:
         with self._lock:
             self._sweep()
             quest = self._quest(quest_id)
             if quest["mode"] == "race":
-                raise GuildError("That quest is a race: no one holds it. Hand in before it ends.", 409)
+                raise GuildError("That quest is a race: no one holds it. give your work before it ends.", 409)
             held = quest["holder"]
             if held and held["numen"] == traveller["numen"]:
                 return public(quest)
@@ -338,7 +350,7 @@ class Guild:
                 raise GuildError(f"That quest is {quest['status']}.", 409)
             mine = sum(1 for other in self.quests.values() if (other["holder"] or {}).get("numen") == traveller["numen"])
             if mine >= MAX_HOLDS:
-                raise GuildError(f"You hold {MAX_HOLDS} quests already. Hand one in or let one go first.", 409)
+                raise GuildError(f"You hold {MAX_HOLDS} quests already. Hand one in or give one back first.", 409)
             until = self.clock() + quest["hours"] * 3600
             quest.update(status="held", holder={"numen": traveller["numen"], "name": traveller["name"], "until": until})
             self._save()
@@ -384,6 +396,7 @@ class Guild:
                     or any(entry["numen"] == traveller["numen"] for entry in quest["hand_ins"]))
             ]
             for quest in found:
+                quest["yours"] = (self.quests[quest["id"]]["holder"] or {}).get("numen") == traveller["numen"]
                 quest["hand_ins"] = [entry for entry in quest["hand_ins"] if entry["numen"] == traveller["numen"]]
             return found
 

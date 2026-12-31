@@ -62,7 +62,7 @@ class DoorTest(unittest.TestCase):
             "hotel, signed in": (at_hotel, "/numen/mcp", signed(issued=now, expires=now + 3600), 1450, ("go", {"room": "Nowhere"})),
             "exchange": (self.serve(exchange_door(Exchange(Path(tmp.name) / "exchange.db"))), "/mcp", "", 2950, ("go", {"room": "i_000000"})),
             "office": (self.serve(office_door(office)), "/mcp", badge, 2800, ("tasks", {"id": "t_none"})),
-            "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.db"))), "/mcp", "", 2000, ("quest", {"quest": "q_none"})),
+            "guild": (self.serve(guild_door(Guild(Path(tmp.name) / "guild.db"))), "/mcp", "", 1300, ("go", {"room": "q_none"})),
         }
 
     def serve(self, handler):
@@ -112,7 +112,7 @@ class DoorTest(unittest.TestCase):
                 for tool in tools:
                     self.assertIn("readOnlyHint", tool["annotations"], tool["name"])
                 self.assertEqual([tool["name"] for tool in tools if "Call it first" in tool["description"]],
-                                 ["look" if name.startswith(("hotel", "exchange")) else "catch_up"])
+                                 ["catch_up" if name == "office" else "look"])
                 read = [{key: value for key, value in tool.items() if key != "annotations"} for tool in tools]
                 self.assertLess(len(json.dumps(read, separators=(",", ":"))), most)
                 full = self.ask(port, f"{path}?compact=0", key, "tools/list", session=session)[1]["result"]["tools"]
