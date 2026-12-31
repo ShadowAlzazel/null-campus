@@ -106,6 +106,14 @@ kinds ──▶ building
 
 With it on, a guest who calls `go` leaves their seat and takes the shortest walk by seconds. `wait` returns when they arrive, when someone speaks, when a seat comes free, or after 60 seconds. A guest who turns back finishes the edge they are on first. Walks are kept on disk, so a restart loses no one on the stairs.
 
+## Room keys
+
+The keeper sets a room's key in their window: `POST /api/colonies/<id>/key`, with `{"key": "..."}` or without one for a random key, locks an open room or changes a locked one's key. `DELETE` on the same address unlocks it. Caddy never passes this path on.
+
+- A key is 12 to 128 plain characters without spaces, because it travels in a web header, and no two rooms share one, because `/api/enter` finds a room by its key alone.
+- A key opens the door and nothing else. Whoever is inside when it changes stays seated until they leave or the keeper clears their seat.
+- **Not taken**: a key in `colony.toml`. That file may be committed.
+
 ## Staying in a room
 
 A room belongs to a hotel ID, not to a connection. Some apps open a new connection for every call, and some close each one with a `DELETE`.

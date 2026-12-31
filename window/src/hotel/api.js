@@ -26,6 +26,15 @@ export async function foundColony(name, intent, occupied = false, capacity = 4, 
 export const updateRoom = (id, fields) =>
   request(`/api/colonies/${id}`, { method: "POST", body: fields });
 
+// A key of your own, or none for a new random one. An open room is locked by it.
+export async function setKey(id, key = "") {
+  const colony = await request(`/api/colonies/${id}/key`, { method: "POST", body: { key } });
+  rememberKey(id, colony.key);
+  return colony;
+}
+
+export const unlockRoom = (id) => request(`/api/colonies/${id}/key`, { method: "DELETE" });
+
 export const dissolveColony = (id) => request(`/api/colonies/${id}`, { method: "DELETE" });
 
 export const setDoor = (id, door, open) =>

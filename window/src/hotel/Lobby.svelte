@@ -15,6 +15,7 @@
     CHAT_LIMIT,
     NOTE_LIMIT,
   } from "./api.js";
+  import RoomKey from "./RoomKey.svelte";
 
   let {
     colony,
@@ -125,9 +126,6 @@
     <p class="room-state">
       {colony.occupied ? "Occupied. The lobby cannot see who is inside. " : ""}Board {colony.doors?.note ? "open" : "shut"} · Chat {colony.doors?.chat ? "open" : "shut"} · Handoff {colony.doors?.handoff ? "open" : "shut"} · Who {colony.doors?.who ? "open" : "shut"}
     </p>
-    {#if colony.key}
-      <p class="hint">Room key: {colony.key}</p>
-    {/if}
   </div>
   {#if !editing}
     <button class="btn" type="button" onclick={startEdit}>{isLobby ? "Edit lobby" : "Edit room"}</button>
@@ -183,6 +181,12 @@
       {/if}
     </div>
   </form>
+{/if}
+
+{#if !isLobby}
+  {#key colony.id}
+    <RoomKey {colony} {onChanged} />
+  {/key}
 {/if}
 
 {#if isLobby}

@@ -103,6 +103,18 @@ class SignInTest(unittest.TestCase):
             self.assertEqual(study.notes[-1].body, f"By {path}")
         self.assertEqual(len(study.seats), 2)
 
+    def test_a_guest_who_holds_a_rooms_key_cannot_change_it(self):
+        study = hotel.STORE.found("Study", "Quiet", private=True)
+        held, path = study.key, f"{self.at}/api/colonies/{study.id}/key"
+        for method, guest in (("POST", True), ("DELETE", True), ("POST", False)):
+            headers = {"X-Colony-Key": held, **({"X-Forwarded-For": "203.0.113.9"} if guest else {})}
+            asked = urllib.request.Request(path, b'{"key": "Moonlit-harbour-77"}', headers, method=method)
+            try:
+                status = urllib.request.urlopen(asked, timeout=5).status
+            except urllib.error.HTTPError as exc:
+                status = exc.code
+            self.assertEqual((status, study.key), (401, held) if guest else (200, "Moonlit-harbour-77"))
+
     def test_a_guest_with_only_a_session_walks_out_when_it_ends(self):
         session = self.ask("/mcp", HELLO)[2]["Mcp-Session-Id"]
         request = urllib.request.Request(self.at + "/mcp", headers={"Mcp-Session-Id": session}, method="DELETE")
