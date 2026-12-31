@@ -63,6 +63,11 @@ def lobby_name(hotel: str) -> str:
     return clip(f"{hotel} Lobby", 48)
 
 
+def penthouse() -> bool:
+    """A top floor that is one locked room, the keeper's own."""
+    return os.environ.get("HOTEL_PENTHOUSE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def timed_walk() -> bool:
     """Walking takes the graph's seconds. Off: agents and the web page go at once. For a space people see drawn."""
     return os.environ.get("HOTEL_TIMED_WALK", "").strip().lower() in ("1", "true", "yes", "on")

@@ -64,7 +64,9 @@ class ColonyError(Refused):
 
 
 def _one_seat_per_name(room: dict) -> None:
-    """The public list names each guest once: an app that connects anew without its hotel ID sits again."""
+    """The public list names each guest once, though an app that connects anew sits again; `taken` counts every seat."""
+    if "seats" in room:
+        room["taken"] = len(room["seats"])
     for key in ("seats", "waiting"):
         if key in room:
             names: set[str] = set()
@@ -86,6 +88,7 @@ class Store:
         plan: dict | None = None,
         clock=time.time,
         sleep=time.sleep,
+        penthouse: bool = False,
     ):
         self.path = path
         # The graph file, where walking takes time. Without one, go arrives at once.
@@ -96,6 +99,7 @@ class Store:
         # One address holds at most this many seats. A newcomer past that frees the address's quietest.
         self.seats_per_address = seats_per_address
         self.lobby_name = clip(lobby_name, 48) or "Lobby"
+        self.penthouse = penthouse
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
         self.floors: dict[str, Floor] = {}
@@ -227,18 +231,18 @@ class Store:
         if room.name != self.lobby_name:
             room.name = self.lobby_name
             changed = True
-        if self.lobby_name == "First Light Lobby" and self._ensure_penthouse():
+        if self.penthouse and self._ensure_penthouse():
             changed = True
         return changed
 
     def _penthouse_floor(self) -> Floor | None:
-        """First Light's Penthouse, known by its room, so it stays on top when the keeper adds a floor."""
+        """The Penthouse, known by its room, so it stays on top when the keeper adds a floor."""
         room = next((colony for colony in self.colonies.values() if colony.slug == "penthouse"), None)
         floor = self.floors.get(room.floor_id) if room else None
         return floor if floor and floor.name == "Penthouse" else None
 
     def _ensure_penthouse(self) -> bool:
-        """First Light's top floor, with one room of the same name. Once made, the keeper's changes to it stay."""
+        """The keeper's private home: a top floor that is one locked room. Once made, the keeper's changes to it stay."""
         if any(floor.name == "Penthouse" for floor in self.floors.values()) or any(
             colony.slug == "penthouse" for colony in self.colonies.values()
         ):
@@ -249,7 +253,15 @@ class Store:
         self.floors[floor.id] = floor
         room_id = self._id("c")
         self.colonies[room_id] = Colony(
-            id=room_id, name="Penthouse", slug="penthouse", intent="The top of the hotel.", founded_at=now(), floor_id=floor.id
+            id=room_id,
+            name="Penthouse",
+            slug="penthouse",
+            intent="The keeper's home.",
+            founded_at=now(),
+            private=True,
+            key=secrets.token_urlsafe(24),
+            floor_id=floor.id,
+            doors={door: door != "who" for door in DOORS},
         )
         return True
 

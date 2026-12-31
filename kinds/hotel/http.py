@@ -19,7 +19,7 @@ from building.listen import BodyHandler, made_here
 from building.mcp import is_short
 from engine import graph
 from kinds.hotel import kept
-from kinds.hotel.building import HOTEL, PLAN, lobby_name, timed_walk
+from kinds.hotel.building import HOTEL, PLAN, lobby_name, penthouse, timed_walk
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import ColonyError, Store
 
@@ -47,6 +47,7 @@ STORE = Store(
     idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
     seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
     plan=graph.load(PLAN, data.path("graph.json")) if timed_walk() else None,
+    penthouse=penthouse(),
 )
 
 
