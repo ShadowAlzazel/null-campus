@@ -1,5 +1,5 @@
-"""What every building's MCP door shares: the protocol versions it speaks, JSON-RPC replies, refusals, the
-batch limit, and the short form of a tool. Each kind writes only its own tools and what they do."""
+"""What every building's MCP door shares: the protocol versions it speaks, JSON-RPC replies, refusals,
+and the short form of a tool. Each kind writes only its own tools and what they do."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from urllib.parse import parse_qs, urlparse
 
 PROTOCOL = "2025-03-26"
 OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
-MAX_BATCH = 10
 
 # Apps read these to decide which calls to ask their person about.
 READS = {"readOnlyHint": True}
@@ -26,22 +25,6 @@ def ok(req_id, result: dict) -> dict:
 def refused(req_id, message: str) -> dict:
     """A tool's no, as MCP asks for it: a result the model is shown. A protocol error may never reach it."""
     return ok(req_id, {"content": [{"type": "text", "text": message}], "isError": True})
-
-
-def turned_away(req_id, method, code: int, message: str) -> dict:
-    """A no to any request: a result when a tool was called, a protocol error for the rest."""
-    return refused(req_id, message) if method == "tools/call" else error(req_id, code, message)
-
-
-def why_failed(reply: dict | None) -> str:
-    """What a tool call's reply says went wrong, or "" when nothing did."""
-    if reply is None:
-        return "No reply."
-    if "error" in reply:
-        return reply["error"]["message"]
-    if reply["result"].get("isError"):
-        return "\n".join(part["text"] for part in reply["result"]["content"])
-    return ""
 
 
 def is_short(path: str) -> bool:

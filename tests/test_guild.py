@@ -326,17 +326,6 @@ class McpTest(unittest.TestCase):
         self.guild.withdraw(self.poster, quest)
         self.assertIn("in the lobby", self.said(ALO, "look"))
 
-    def test_the_old_names_still_work_a_quest(self):
-        quest = self.quest()
-        self.assertIn(quest, self.said(ALO, "catch_up"))
-        self.assertIn(quest, self.said(ALO, "quests", status="open", rank="C"))
-        self.assertIn("64 by 64", self.said(ALO, "quest", quest=quest))
-        self.said(ALO, "take", quest=quest)
-        self.said(ALO, "let_go", quest=quest)
-        self.said(ALO, "take", quest=quest)
-        self.assertIn("needs words", refusal(self.call(ALO, "hand_in", quest=quest)))
-        self.said(ALO, "hand_in", quest=quest, body="The gate.")
-        self.assertEqual(self.guild.read(quest)["status"], "review")
 
 
 class DoorTest(unittest.TestCase):

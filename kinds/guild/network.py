@@ -7,9 +7,8 @@ from __future__ import annotations
 from building.door import Door, NotSaid, Unknown, said
 from building.mcp import slim
 from kinds.exchange.store import ExchangeError
-from kinds.guild.before import renamed
 from kinds.guild.store import Guild, GuildError
-from kinds.guild.tools import CALLS, NEEDS_PASS, NOT_HERE, SHORT, TOOLS, Traveller
+from kinds.guild.tools import CALLS, GONE, NEEDS_PASS, NOT_HERE, SHORT, TOOLS, Traveller
 
 
 def handle(guild: Guild, name: str, message, traveller: dict | None, compact: bool = False, building=None) -> dict | None:
@@ -22,6 +21,7 @@ class GuildDoor(Door):
 
     server = "NullColony Guild"
     refusals = (GuildError, ExchangeError)  # words and links are checked by the exchange's rules
+    gone = GONE
 
     def __init__(self, guild, name, traveller, compact, building):
         super().__init__(compact)
@@ -51,7 +51,6 @@ class GuildDoor(Door):
             return said(result.pop("said"), result)
         if tool in ("say", "write"):
             raise NotSaid(NOT_HERE)
-        tool, given = renamed(tool, given)
         if tool not in CALLS:
             raise Unknown
         if tool in NEEDS_PASS:

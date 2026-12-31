@@ -72,10 +72,8 @@ class AboutToolTest(unittest.TestCase):
             about = self.rpc(workshop, "tools/call", ident, {"name": "about", "arguments": {}})[0]["result"]
             self.assertEqual(about["structuredContent"]["profile"]["owners"], ["Alo", "Kumi"])
             self.assertEqual(about["content"][0]["text"].count("https://github.com/example/fang-and-fox"), 1)
-            batch = self.rpc(workshop, "tools/call", ident, {"name": "batch", "arguments": {"calls": [{"tool": "about"}]}})[0]
-            self.assertIn("It is run by Alo and Kumi.", batch["result"]["content"][0]["text"])
-            asked = self.rpc(workshop, "tools/call", ident, {"name": "post", "arguments": {
-                "kind": "question", "title": "How is the register kept honest?", "statement": "I read the code."}})[0]
+            asked = self.rpc(workshop, "tools/call", ident, {"name": "write", "arguments": {
+                "kind": "question", "title": "How is the register kept honest?", "body": "I read the code."}})[0]
             item = self.board.read(asked["result"]["structuredContent"]["item"])
             self.assertEqual(item["kind"], "question")
 

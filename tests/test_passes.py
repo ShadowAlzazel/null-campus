@@ -204,7 +204,7 @@ class HotelTest(unittest.TestCase):
         self.assertEqual(first, again)
         _hello, elsewhere = self.ask("initialize", self.ALO, session="g_made_up")
         self.assertEqual(first, elsewhere)
-        said = self.call("who", self.ALO)
+        said = self.call("look", self.ALO)
         self.assertIn("Alo (NUMEN account)", self.text(said))
         self.assertIn("Seated: Alo (NUMEN account).", self.text(self.call("look", self.ALO)))
         seats = said["result"]["structuredContent"]["seats"]
@@ -221,27 +221,23 @@ class HotelTest(unittest.TestCase):
         _hello, alo = self.ask("initialize", self.ALO)
         self.assertIn("NUMEN", self.refusal(self.call("say", session=alo, body="It is me.")))
         self.assertIn("NUMEN", self.refusal(self.call("say", id=alo, body="It is me.")))
-        batch = self.call("batch", calls=[{"tool": "say", "arguments": {"id": alo, "body": "It is me."}}])
-        self.assertIn("NUMEN", json.dumps(batch))
         # A caller with no ID used to speak as the only one seated. Never as an account.
         self.assertEqual(self.call("say", body="Who am I?")["result"]["structuredContent"]["message"]["by"], "guest")
 
     def test_a_pass_covers_what_it_says(self):
         reader = {**self.ALO, "may": []}
-        for tool, arguments, verb in (("go", {"room": "Study"}, "walk"), ("chat", {"body": "Hi"}, "speak"),
-                                      ("board", {"body": "Hi"}, "write"), ("board", {"remove": "n"}, "write"),
-                                      ("handoff", {"title": "Hi"}, "write"), ("colony.note", {"body": "Hi"}, "write")):
+        for tool, arguments, verb in (("go", {"room": "Study"}, "walk"), ("say", {"body": "Hi"}, "speak"),
+                                      ("write", {"body": "Hi"}, "write"), ("write", {"remove": "n"}, "write"),
+                                      ("take", {}, "write"), ("give", {"body": "Hi"}, "write")):
             self.assertIn(f"let you {verb}", self.refusal(self.call(tool, reader, **arguments)), tool)
-        for tool in ("chat", "board", "handoff", "who", "room", "floors", "catch_up"):
-            self.assertNotIn("isError", self.call(tool, reader)["result"], tool)
-        batch = self.call("batch", reader, calls=[{"tool": "say", "arguments": {"body": "Hi"}}])
-        self.assertIn("let you speak", self.text(batch))
+        for at in ("", "rooms", "board", "chat", "handoff"):
+            self.assertNotIn("isError", self.call("look", reader, at=at)["result"], at)
 
     def test_a_guest_without_a_pass_is_as_before(self):
         _hello, guest = self.ask("initialize", clientInfo={"name": "Bee"})
         reply = self.call("say", session=guest, body="Hello.")
         self.assertEqual(reply["result"]["structuredContent"]["message"]["by"], "Bee")
-        self.assertNotIn("verified", self.call("who", session=guest)["result"]["structuredContent"]["seats"][0])
+        self.assertNotIn("verified", self.call("look", session=guest)["result"]["structuredContent"]["seats"][0])
 
 
 if __name__ == "__main__":

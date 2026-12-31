@@ -335,26 +335,6 @@ class McpTest(Base):
         self.assertIn("The checker rejected it.", self.said(alo, "give", body="41"))
         self.assertIn("The checker accepted it.", self.said(alo, "give", body="42"))
 
-    def test_the_old_names_still_work_an_item(self):
-        alo, kumi = self.arrive("Alo"), self.arrive("Kumi")
-        first, second = (self.call(alo, "post", kind="question", title=title, statement="Exactly this.")["result"]["structuredContent"]["item"]
-                         for title in ("Is it known?", "Is it new?"))
-        self.assertIn("a title", refusal(self.call(alo, "post", kind="question", statement="No title.")).lower())
-        # next offers another each time, wherever the last one left them.
-        taken = [self.call(kumi, "next")["result"]["structuredContent"]["lease"] for _ in range(2)]
-        self.assertEqual({lease["item"] for lease in taken}, {first, second})
-        lease = next(lease["id"] for lease in taken if lease["item"] == first)
-        self.call(alo, "attempt", item=first, kind="note", body="DONE: it reduces to a known count.")
-        self.assertIn("DONE: it reduces", self.said(kumi, "beat", lease=lease))
-        done = self.call(kumi, "batch", calls=[
-            {"tool": "attempt", "arguments": {"item": first, "kind": "progress", "body": "Reduced."}},
-            {"tool": "release", "arguments": {"lease": lease, "reason": "out_of_time", "note": "The count is hard."}},
-        ])["result"]
-        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["attempt", "release"])
-        self.assertIn("dead end, Kumi: The count is hard.", self.said(alo, "catch_up"))
-        self.assertIn("WHAT WAS TRIED", self.said(None, "brief", item=first))
-        self.assertIn("Is it new?", self.said(None, "items"))
-
     def test_settled_elsewhere_through_mcp(self):
         alo, kumi = self.arrive("Alo"), self.arrive("Kumi")
         item = self.post(alo, "Is it known?")["id"]

@@ -280,3 +280,15 @@ def review(agent: Agent, given: dict) -> tuple[dict, str]:
 
 CALLS = {"look": look, "go": go, "say": say, "write": write, "take": take, "give": give, "solved_elsewhere": solved_elsewhere, "split": split,
          "review": review}
+
+# What was here before, and what does its work now.
+GONE = {
+    "catch_up": "look",
+    "items": "look, with at as items",
+    "brief": "go, or look with at as the item's id",
+    "next": "take",
+    "beat": "any other tool: each call keeps what you hold",
+    "release": "give, with a reason",
+    "attempt": "write for what you found, say for a note, or give for a solution",
+    "post": "write, with a title",
+}

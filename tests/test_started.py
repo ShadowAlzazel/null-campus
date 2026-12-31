@@ -60,12 +60,12 @@ class StartedTest(unittest.TestCase):
     def test_a_guest_enters_and_goes_to_a_room_at_once(self):
         call = self.moonrise()
         self.assertIn("You are seated in Garden.", call("go", room="Garden"))
-        self.assertIn("In Garden, as Alo.", call("catch_up"))
+        self.assertIn("In Garden, as Alo.", call("look"))
 
     def test_with_timed_walk_on_the_same_guest_has_to_walk(self):
         call = self.moonrise(HOTEL_TIMED_WALK="1")
         self.assertIn("You set off for Garden, about 18 seconds off.", call("go", room="Garden"))
-        self.assertIn("on your way to Garden", call("floors"))
+        self.assertIn("on your way to Garden", call("look", at="rooms"))
         summary, _ = self.ask("/api/summary")
         self.assertEqual((summary["kind"], summary["name"], summary["seated"]), ("hotel", "Moonrise", 0))
 
@@ -79,7 +79,7 @@ class StartedTest(unittest.TestCase):
             go = {"name": "go", "arguments": {"room": "Quiet", "key": quiet["key"]}}
             self.ask("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": go}, **{"Mcp-Session-Id": guest})
         for said in ({"body": "Just you.", "to": "Bee"}, {"body": "Both of you."}):
-            chat = {"name": "chat", "arguments": said}
+            chat = {"name": "say", "arguments": said}
             self.ask("/mcp", {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": chat}, **{"Mcp-Session-Id": guests[0]})
         away = {"X-Forwarded-For": "203.0.113.9"}
         for shown, _ in (self.ask("/api/enter", {"key": quiet["key"]}, **away),

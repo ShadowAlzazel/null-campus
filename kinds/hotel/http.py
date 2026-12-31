@@ -113,7 +113,7 @@ class Handler(BodyHandler):
                 {
                     "hotel": HOTEL.identity()["name"],
                     "endpoint": "/" + "/".join(parts),
-                    "speak": "POST JSON-RPC. initialize, tools/list, tools/call. Call floors, then go.",
+                    "speak": "POST JSON-RPC. initialize, tools/list, tools/call. Call look, then go.",
                 },
             )
             return

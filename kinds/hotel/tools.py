@@ -295,3 +295,15 @@ def give(store: Store, guest: Guest, given: dict) -> tuple[dict, str]:
 
 
 CALLS = {"look": look, "go": go, "say": say, "write": write, "take": take, "give": give}
+
+# What was here before, and what does its work now.
+GONE = {
+    "catch_up": "look",
+    "room": "look",
+    "who": "look",
+    "lobby": "look",
+    "floors": "look, with at as rooms",
+    "chat": "say, or look with at as chat",
+    "board": "write, or look with at as board",
+    "handoff": "write with a title, take and give, or look with at as handoff",
+}

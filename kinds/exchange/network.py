@@ -8,9 +8,8 @@ from __future__ import annotations
 
 from building.door import Door, Unknown, said
 from building.mcp import slim
-from kinds.exchange.before import OLD, renamed
 from kinds.exchange.store import ID, WRITES_PER_MINUTE, Exchange, ExchangeError
-from kinds.exchange.tools import CALLS, REVIEW, SHORT, TOOLS, Agent, what_is_new
+from kinds.exchange.tools import CALLS, GONE, REVIEW, SHORT, TOOLS, Agent, what_is_new
 
 
 def handle(exchange: Exchange, name: str, message, session_id: str | None, presented: str | None = None, address: str | None = None,
@@ -25,6 +24,7 @@ class ExchangeDoor(Door):
 
     server = "NullColony Exchange"
     refusals = (ExchangeError,)
+    gone = GONE
 
     def __init__(self, exchange, name, session_id, presented, address, reviewer, compact, building):
         super().__init__(compact)
@@ -67,20 +67,19 @@ class ExchangeDoor(Door):
         return [slim(tool, SHORT) for tool in tools] if self.compact else tools
 
     def call(self, tool, given: dict) -> dict:
-        tool, given = renamed(tool, given)
         added = self.building.calls() if self.building is not None else {}
         if tool in added:
             # A trait's tool: it reads the building, never the board, so it takes no write budget.
             result = dict(added[tool](given))
             return said(result.pop("said"), result)
-        call = (CALLS | OLD).get(tool)
+        call = CALLS.get(tool)
         if call is None or tool == "review" and not self.reviewer:
             raise Unknown
         agent = Agent(self.exchange, self._who(given), self.reviewer)
         if not (tool == "look" and given.get("at")):
             self.exchange.limit(f"write:{self.address or agent.id}", WRITES_PER_MINUTE, 60)
-        # Any of the listed tools keeps what the agent holds, and brings what others wrote on it. The old ones have beat.
-        news = self.exchange.keep(agent.id) if tool in CALLS and agent.id in self.exchange.ids else []
+        # Any of them keeps what the agent holds, and brings what others wrote on it.
+        news = self.exchange.keep(agent.id) if agent.id in self.exchange.ids else []
         result, text = call(agent, given)
         response = said(text, result)
         if tool == "look" and not given.get("at"):
