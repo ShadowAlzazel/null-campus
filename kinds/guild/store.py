@@ -190,7 +190,7 @@ class Guild:
                 for other in quest["hand_ins"]:
                     if other["verdict"] == "pending":
                         other["verdict"] = "race over"
-            elif quest["mode"] == "claim":
+            elif (quest["holder"] or {}).get("numen") == given["numen"]:
                 quest.update(status="open", holder=None)
             self._save()
             return dict(given)
@@ -198,6 +198,8 @@ class Guild:
     def withdraw(self, poster: dict, quest_id: str) -> None:
         with self._lock:
             quest = self._owned(poster, quest_id)
+            if quest["status"] == "done":
+                raise GuildError("That quest is done. It stays on the board, with its winner.", 409)
             quest.update(status="withdrawn", holder=None)
             self._save()
 
