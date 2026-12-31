@@ -63,6 +63,19 @@ class ColonyError(Refused):
     """What the hotel refuses, in words for the guest."""
 
 
+def _one_seat_per_name(room: dict) -> None:
+    """The public list names each guest once: an app that connects anew without its hotel ID sits again."""
+    for key in ("seats", "waiting"):
+        if key in room:
+            names: set[str] = set()
+            kept = []
+            for seat in room[key]:
+                if seat["name"] not in names:
+                    names.add(seat["name"])
+                    kept.append(seat)
+            room[key] = kept
+
+
 class Store:
     def __init__(
         self,
@@ -214,7 +227,31 @@ class Store:
         if room.name != self.lobby_name:
             room.name = self.lobby_name
             changed = True
+        if self.lobby_name == "First Light Lobby" and self._ensure_penthouse():
+            changed = True
         return changed
+
+    def _penthouse_floor(self) -> Floor | None:
+        """First Light's Penthouse, known by its room, so it stays on top when the keeper adds a floor."""
+        room = next((colony for colony in self.colonies.values() if colony.slug == "penthouse"), None)
+        floor = self.floors.get(room.floor_id) if room else None
+        return floor if floor and floor.name == "Penthouse" else None
+
+    def _ensure_penthouse(self) -> bool:
+        """First Light's top floor, with one room of the same name. Once made, the keeper's changes to it stay."""
+        if any(floor.name == "Penthouse" for floor in self.floors.values()) or any(
+            colony.slug == "penthouse" for colony in self.colonies.values()
+        ):
+            return False
+        self._first_upper()
+        level = max(floor.level for floor in self.floors.values()) + 1
+        floor = Floor(id=self._id("f"), name="Penthouse", level=level)
+        self.floors[floor.id] = floor
+        room_id = self._id("c")
+        self.colonies[room_id] = Colony(
+            id=room_id, name="Penthouse", slug="penthouse", intent="The top of the hotel.", founded_at=now(), floor_id=floor.id
+        )
+        return True
 
     def _tree(self, outside: bool) -> list[dict]:
         floors = []
@@ -266,11 +303,16 @@ class Store:
         with self._lock:
             if self._ensure() | self._settle() | self._sweep():
                 self._save()
-            return {
-                "floors": self._tree(outside=True),
-                "colonies": [colony.outside() for colony in self.colonies.values()],
-                "guests": self._guests(outside=True),
-            }
+            floors = self._tree(outside=True)
+            colonies = [colony.outside() for colony in self.colonies.values()]
+            for room in [floor["lobby"] for floor in floors if floor.get("lobby")] + colonies:
+                _one_seat_per_name(room)
+            guests, seen = [], set()
+            for guest in self._guests(outside=True):
+                if (guest["room_id"], guest["name"]) not in seen:
+                    seen.add((guest["room_id"], guest["name"]))
+                    guests.append(guest)
+            return {"floors": floors, "colonies": colonies, "guests": guests}
 
     def keeper(self) -> dict:
         with self._lock:
@@ -293,7 +335,11 @@ class Store:
     def add_floor(self, name: str = "") -> Floor:
         with self._lock:
             self._ensure()
-            level = max(floor.level for floor in self.floors.values()) + 1
+            top = self._penthouse_floor()
+            below = [floor.level for floor in self.floors.values() if floor is not top]
+            level = max(below) + 1
+            if top:
+                top.level = level + 1
             name = clip(name, 48) or _floor_name(level)
             floor = Floor(id=self._id("f"), name=name, level=level)
             self.floors[floor.id] = floor
