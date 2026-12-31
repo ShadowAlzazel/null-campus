@@ -33,7 +33,7 @@ class BoardTest(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.clock = Clock()
-        self.guild = Guild(Path(tmp.name) / "guild.json", clock=self.clock)
+        self.guild = Guild(Path(tmp.name) / "guild.db", clock=self.clock)
         self.poster, _key = self.guild.issue_poster("Golden Star River")
 
     def quest(self, mode="claim", hours=2, poster=None):
@@ -127,7 +127,7 @@ class RequestTest(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / "guild.json"
+        self.path = Path(tmp.name) / "guild.db"
         self.clock = Clock()
         self.guild = Guild(self.path, clock=self.clock)
 
@@ -253,9 +253,10 @@ class RequestTest(unittest.TestCase):
 
     def test_requests_outlive_a_restart_and_neither_key_nor_visitor_is_written_down(self):
         token = self.guild.ask("203.0.113.9", *self.WANTED)
-        kept = self.path.read_text(encoding="utf-8")
-        self.assertNotIn(token, kept)
-        self.assertNotIn("203.0.113.9", kept)
+        kept = b"".join(file.read_bytes() for file in self.path.parent.iterdir())
+        self.assertIn(b"A walk cycle for a fox", kept)
+        self.assertNotIn(token.encode(), kept)
+        self.assertNotIn(b"203.0.113.9", kept)
         again = Guild(self.path, clock=self.clock)
         self.assertEqual(again.asked(only=again.follower(token))[0]["title"], "A walk cycle for a fox")
 
@@ -269,7 +270,7 @@ class DoorTest(unittest.TestCase):
         self.addCleanup(patch.stop)
         GUILD.forget()
         self.addCleanup(GUILD.forget)
-        self.guild = Guild(Path(tmp.name) / "guild_state.json")
+        self.guild = Guild(Path(tmp.name) / "guild_state.db")
         _poster, self.key = self.guild.issue_poster("My Concierge")
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.guild))
         threading.Thread(target=server.serve_forever, daemon=True).start()

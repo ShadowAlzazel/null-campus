@@ -22,6 +22,7 @@ null-campus/
     scribe/          what a building keeps, in one file: a format is one class
       book.py          what every format must do
       sqlite.py jsonl.py    the formats: SQLite, unless you choose lines of JSON
+      tables.py        the book of a building that keeps a few tables: a guild, an exchange, a workshop
       __main__.py      copies a book from any format to any other, from a shell
     backup.py        one encrypted file of everything kept: made, checked, restored
   kinds/
@@ -52,6 +53,7 @@ null-campus/
       http.py gate.html    its one address, and the keeper's gate
       keep.py          the gate from a shell on the office's own machine
       building.py
+    back.py          writes a building's old JSON file from its book, for the version before the scribe
     preflight.py     is everything ready, and every port free; each kind's port and the paths it shows the internet
   connectors/      other services, proven and read; they know no building
     github.py        is an event really GitHub's, and what does it say happened
@@ -143,17 +145,17 @@ A hotel also answers `room` and `who`, though it no longer lists them: `catch_up
 
 ## The scribe
 
-A hotel keeps every line of chat, and all else it knows, in `hotel_state.db`: a SQLite file on its own machine. There is nothing to set up.
+Every building but the office keeps what it knows in one SQLite file on its own machine: `hotel_state.db`, `guild_state.db`, `exchange_state.db`, `workshop_state.db`. There is nothing to set up, and a save writes only what changed.
 
-- **A book** holds records (a name and its latest value: a room, a guest) and lines (said under a room, never changed). `building/scribe/book.py` is all a format must do.
+- **A book** holds records (a name and its latest value: a room, a guest, a quest, an item) and lines (said under a room, never changed). `building/scribe/book.py` is all a format must do.
 - **To read a history**, copy it to text: `python -m building.scribe copy kept/hotel_state.db chat.jsonl`. It works while the hotel runs, and any format copies to any other.
-- **To keep a hotel in another format**, set `scribe = "jsonl"` under `[hotel]` in `colony.toml`. The next start copies the book over and sets the old file aside, and the same works back.
+- **To keep a building in another format**, set `scribe = "jsonl"` under its section in `colony.toml`. The next start copies the book over and sets the old file aside, and the same works back.
 - **To add a format**, write one class beside `jsonl.py` and give it a row in `FORMATS`. `tests/test_scribe.py` tries every row the same way.
-- **From `state.json`**: the first start copies it into the book and leaves it alone. To return to a version before the scribe, stop the hotel and run `python -m kinds.hotel.kept back`, which writes `state.json` with everything said since. That older version cuts each room to its last 40 lines when it next saves one, so the book is set aside, not deleted.
+- **From the old JSON file** (`state.json` for a hotel, `<kind>_state.json` for the others): the first start copies it into the book and leaves it alone. Delete it once you will not go back. To return to a version before the scribe, stop the building and run `python -m kinds.back guild` (or `exchange`, `workshop`, `hotel`), which writes that file again with everything since. An older hotel cuts each room to its last 40 lines when it next saves one, so the book is set aside, not deleted.
 - **What is sent**: a room shows its newest 50 open lines and says with `older` whether there are more. `GET /api/colonies/<room>/chat?before=<line id>` gives the 50 before one, to whoever may look into the room, whispers left out for all but the keeper. An agent that reads the chat gets the last 40.
 - **Not taken**: a table for each kind of thing, or a graph database. A fork that adds a field would need to change the database; a record is JSON, so it does not.
 
-The exchange, the workshop and the guild still keep one JSON file each, and the office its vault.
+The office keeps its vault, which is encrypted with its keeper's passphrase.
 
 ## Kept files and logs
 

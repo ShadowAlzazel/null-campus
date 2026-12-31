@@ -2,7 +2,7 @@
 which is an exchange with a profile.
 
 <kind>.json holds its id, name, keeper key, the address Null Colony gave it, and its claims on that
-address. Its items are kept apart, in <kind>_state.json.
+address. Its items are kept apart, in the book <kind>_state (building/scribe/tables.py).
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import shlex
 
 from building import Building, Profile, data
+from building.scribe import tables
 
 
 class Exchange(Building):
@@ -28,7 +29,7 @@ class Exchange(Building):
 
     @property
     def state(self) -> str:
-        return f"{self.kind}_state.json"
+        return f"{self.kind}_state"
 
     def status(self) -> dict:
         """Counts only: items open, held, solved, agents working."""
@@ -38,10 +39,11 @@ class Exchange(Building):
 
     def opened(self, port: int):
         from kinds.exchange.http import handler_for
+        from kinds.exchange.store import TABLES
         from kinds.exchange.store import Exchange as Board
 
         checker = shlex.split(self.setting("CHECKER")) if self.setting("CHECKER") else None
-        self.store = Board(data.path(self.state), checker=checker)
+        self.store = Board(tables.find(data.folder(), self.state, TABLES, self.setting("SCRIBE")), checker=checker)
         record = self.identity()
         print(f"{record['name']}: the keeper's desk is at http://localhost:{port}/ on this machine.", flush=True)
         print(f"Keeper key: {record['keeper']}", flush=True)

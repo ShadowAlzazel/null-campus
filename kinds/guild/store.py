@@ -16,15 +16,16 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import json
 import re
 import secrets
 import threading
 import time
 from pathlib import Path
 
-from building import data
+from building.scribe.tables import Tables
 from kinds.exchange.store import BODY, TITLE, iso, links_of, words
+
+TABLES = ("quests", "posters", "requests")
 
 RANKS = ("F", "E", "D", "C", "B", "A", "S", "SS", "SSS")
 DELIVERS = ("code", "drawing", "research", "other")
@@ -67,25 +68,18 @@ def _hash(token: str) -> str:
 
 class Guild:
     def __init__(self, path: Path | None = None, clock=time.time):
-        self.path = path
+        self.kept = Tables(path, TABLES)
         self.clock = clock
         self._lock = threading.Lock()
-        self.quests: dict[str, dict] = {}
-        self.posters: dict[str, dict] = {}
-        self.requests: dict[str, dict] = {}
-        self.taking = True
+        state = self.kept.state()
+        self.quests: dict[str, dict] = state["quests"]
+        self.posters: dict[str, dict] = state["posters"]
+        self.requests: dict[str, dict] = state["requests"]
+        self.taking = state.get("taking", True)
         self._asked: dict[str, list[float]] = {}
-        if path and path.exists():
-            kept = json.loads(path.read_text(encoding="utf-8"))
-            self.quests = kept.get("quests", {})
-            self.posters = kept.get("posters", {})
-            self.requests = kept.get("requests", {})
-            self.taking = kept.get("taking", True)
 
     def _save(self) -> None:
-        if self.path:
-            data.write_json(self.path, {"quests": self.quests, "posters": self.posters,
-                                        "requests": self.requests, "taking": self.taking})
+        self.kept.save({"quests": self.quests, "posters": self.posters, "requests": self.requests, "taking": self.taking})
 
     # Posters: keys the keeper makes on this machine. Only a hash is kept.
 

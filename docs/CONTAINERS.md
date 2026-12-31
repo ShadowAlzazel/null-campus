@@ -50,7 +50,7 @@ docker compose up -d hotel
 | --- | --- |
 | hotel | `hotel.json`, `hotel_state.db` (`state.json` from a hotel older than the scribe), and `graph.json` if you drew your own |
 | office | `office.json`, `office.vault` |
-| exchange | `exchange.json`, `exchange_state.json` |
-| workshop | `workshop.json`, `workshop_state.json` |
+| exchange | `exchange.json`, `exchange_state.db` (`exchange_state.json` from one older than the scribe) |
+| workshop | `workshop.json`, `workshop_state.db` (`workshop_state.json` from one older than the scribe) |
 
 Keep the old files until you are sure.
