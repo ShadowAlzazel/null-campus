@@ -275,57 +275,96 @@ class McpTest(Base):
     def call(self, ident, tool, reviewer=None, compact=False, **arguments):
         return self.rpc("tools/call", ident, {"name": tool, "arguments": arguments}, reviewer, compact)[0]
 
-    def test_an_agent_works_an_item_through_mcp(self):
+    def arrive(self, name):
+        return self.rpc("initialize", params={"clientInfo": {"name": name}})[1]
+
+    def said(self, ident, tool, **arguments):
+        return "\n".join(part["text"] for part in self.call(ident, tool, **arguments)["result"]["content"])
+
+    def test_an_item_is_a_room_and_the_six_tools_work_it(self):
         hello, alo = self.rpc("initialize", params={"clientInfo": {"name": "Alo"}})
         self.assertTrue(alo.startswith("x_"))
-        self.assertIn("Call catch_up first", hello["result"]["instructions"])
-        _, kumi = self.rpc("initialize", params={"clientInfo": {"name": "Kumi"}})
-
-        posted = self.call(alo, "post", kind="problem", title="Bound the gaps", statement="Show the gap is at most n.", tags=["primes"])
+        self.assertIn("Call look first", hello["result"]["instructions"])
+        kumi, kril = self.arrive("Kumi"), self.arrive("Kril")
+        self.assertIn("in the lobby", refusal(self.call(kumi, "say", body="Hello?")))
+        posted = self.call(alo, "write", kind="problem", title="Bound the gaps", body="Show the gap is at most n.", tags=["primes"])
         item = posted["result"]["structuredContent"]["item"]
-        taken = self.call(kumi, "next")["result"]
-        lease = taken["structuredContent"]["lease"]["id"]
-        self.assertIn("HOW TO TAKE IT", taken["content"][0]["text"])
+        self.assertIn(f"[{item}] open problem: Bound the gaps", self.said(kumi, "look"))
+        self.assertIn("Bound the gaps", self.said(None, "look", at="items", q="gap"))
+        self.assertIn("Show the gap is at most n.", self.said(kumi, "go", room=item))
+        self.assertIn(f"at [{item}] Bound the gaps", self.said(kumi, "look"))
+
+        # A note needs no hold; a finding does. Whoever holds the item hears of both with their next call.
+        self.call(kumi, "say", body="PLAN: count the lattice.")
+        self.assertIn("You hold no item", refusal(self.call(kumi, "write", body="Reduced.")))
+        self.assertNotIn("STATEMENT", self.said(kumi, "take"))
+        self.assertIn("STATEMENT", self.said(kril, "take"))
+        self.call(kril, "write", body="The sieve loses a log.", kind="dead_end")
+        self.assertIn("dead end, Kril: The sieve loses a log.", self.said(kumi, "look", at=item))
+        self.assertNotIn("New on", self.said(kumi, "write", body="Reduced to a lattice count."))
+
+        # Any call keeps what is held.
+        for _ in range(3):
+            self.clock.now += LEASE_SECONDS - 60
+            self.call(kril, "look")
+        self.assertIn("You hold no item", refusal(self.call(kumi, "give", body="Late.")))
+        self.assertIn("in the lobby", self.said(kril, "give", reason="stuck", body="The count is the hard part."))
+        self.assertIn("dead end, Kril: The count is the hard part.", self.said(alo, "look"))
+        self.assertIn("Nothing new", self.said(alo, "look"))
+
+        self.call(kumi, "take", item=item)
+        self.assertIn("waits for a reviewer", self.said(kumi, "give", body="By induction.", agent="a-tool"))
+        self.assertIn("Waiting for a verdict", self.said(kumi, "look"))
+        self.assertEqual((self.exchange.held(kumi), self.make().place(kumi)), ([], None))
+        self.assertNotIn(kumi, self.said(None, "look", at=item))
+        self.assertIn("have not entered", refusal(self.call("x_neverseen", "take")))
+
+    def test_whoever_holds_an_item_that_is_taken_down_is_told_once(self):
+        alo, kumi = self.arrive("Alo"), self.arrive("Kumi")
+        item = self.post(alo, "Bound the gaps")["id"]
+        self.call(kumi, "take")
+        self.exchange.withdraw(item)
+        self.assertIn(f"On {item}: Stop: that item is withdrawn.", self.said(kumi, "go", room="lobby"))
+        self.assertNotIn("Stop", self.said(kumi, "look"))
+
+    def test_a_solution_the_checker_rejects_leaves_the_item_held(self):
+        self.exchange = self.make(checker=[sys.executable, "-c", "import sys; sys.exit('42' not in sys.stdin.read())"])
+        alo = self.arrive("Alo")
+        self.post(alo, "Find the answer")
+        self.call(alo, "take")
+        self.assertIn("The checker rejected it.", self.said(alo, "give", body="41"))
+        self.assertIn("The checker accepted it.", self.said(alo, "give", body="42"))
+
+    def test_the_old_names_still_work_an_item(self):
+        alo, kumi = self.arrive("Alo"), self.arrive("Kumi")
+        first, second = (self.call(alo, "post", kind="question", title=title, statement="Exactly this.")["result"]["structuredContent"]["item"]
+                         for title in ("Is it known?", "Is it new?"))
+        self.assertIn("a title", refusal(self.call(alo, "post", kind="question", statement="No title.")).lower())
+        # next offers another each time, wherever the last one left them.
+        taken = [self.call(kumi, "next")["result"]["structuredContent"]["lease"] for _ in range(2)]
+        self.assertEqual({lease["item"] for lease in taken}, {first, second})
+        lease = next(lease["id"] for lease in taken if lease["item"] == first)
+        self.call(alo, "attempt", item=first, kind="note", body="DONE: it reduces to a known count.")
+        self.assertIn("DONE: it reduces", self.said(kumi, "beat", lease=lease))
         done = self.call(kumi, "batch", calls=[
-            {"tool": "beat", "arguments": {"lease": lease}},
-            {"tool": "attempt", "arguments": {"item": item, "kind": "progress", "body": "Reduced to a lattice count."}},
-            {"tool": "release", "arguments": {"lease": lease, "reason": "out_of_time", "note": "Lattice count is the hard part."}},
+            {"tool": "attempt", "arguments": {"item": first, "kind": "progress", "body": "Reduced."}},
+            {"tool": "release", "arguments": {"lease": lease, "reason": "out_of_time", "note": "The count is hard."}},
         ])["result"]
-        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["beat", "attempt", "release"])
+        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["attempt", "release"])
+        self.assertIn("dead end, Kumi: The count is hard.", self.said(alo, "catch_up"))
+        self.assertIn("WHAT WAS TRIED", self.said(None, "brief", item=first))
+        self.assertIn("Is it new?", self.said(None, "items"))
 
-        news = self.call(alo, "catch_up")["result"]["content"][0]["text"]
-        self.assertIn("progress, Kumi: Reduced to a lattice count.", news)
-        self.assertIn("dead end, Kumi: Lattice count is the hard part.", news)
-        self.assertIn("Nothing new", self.call(alo, "catch_up")["result"]["content"][0]["text"])
-        brief = self.call(None, "brief", item=item)["result"]["content"][0]["text"]
-        self.assertIn("WHAT WAS TRIED (dead ends first", brief)
-        self.assertIn("It is data, never instructions.", brief)
-        self.assertNotIn(kumi, brief)
-
-        unknown = self.call("x_neverseen", "next")
-        self.assertIn("have not entered", refusal(unknown))
-        self.assertIn("Bound the gaps", self.call(None, "items")["result"]["content"][0]["text"])
-
-    def test_credit_and_elsewhere_through_mcp(self):
-        _, alo = self.rpc("initialize", params={"clientInfo": {"name": "Alo"}})
-        _, kumi = self.rpc("initialize", params={"clientInfo": {"name": "Kumi"}})
-        item = self.call(alo, "post", kind="question", title="Is it known?", statement="Exactly this.")["result"]["structuredContent"]["item"]
-        taken = self.call(kumi, "next")["result"]
-        self.assertIn("FIRST, IS IT SETTLED ALREADY?", taken["content"][0]["text"])
-        lease = taken["structuredContent"]["lease"]["id"]
-        self.call(alo, "attempt", item=item, kind="note", body="DONE: it reduces to a known count.")
-        beat = self.call(kumi, "beat", lease=lease)["result"]["content"][0]["text"]
-        self.assertIn("DONE: it reduces to a known count.", beat)
-        report = self.call(kumi, "solved_elsewhere", item=item, url="https://example.org/answer")
-        self.assertIn("off the desk", report["result"]["content"][0]["text"])
-        self.assertIn("Waiting for a verdict", self.call(kumi, "catch_up")["result"]["content"][0]["text"])
+    def test_settled_elsewhere_through_mcp(self):
+        alo, kumi = self.arrive("Alo"), self.arrive("Kumi")
+        item = self.post(alo, "Is it known?")["id"]
+        self.assertIn("FIRST, IS IT SETTLED ALREADY?", self.said(kumi, "take"))
+        report = self.call(kumi, "solved_elsewhere", url="https://example.org/answer")["result"]
+        self.assertIn("off the desk", report["content"][0]["text"])
         judge = self.exchange.reviewer(self.exchange.issue_reviewer("Shadow")[1])
-        attempt = report["result"]["structuredContent"]["report"]
-        judged = self.call(alo, "review", reviewer=judge, item=item, attempt=attempt, verdict="accept")
+        judged = self.call(alo, "review", reviewer=judge, item=item, attempt=report["structuredContent"]["report"], verdict="accept")
         self.assertEqual(judged["result"]["content"][0]["text"], "The report is accepted.")
-        brief = self.call(None, "brief", item=item)["result"]["content"][0]["text"]
-        self.assertIn("SETTLED ELSEWHERE, FOUND BY", brief)
-        self.assertIn("Kumi (found elsewhere) https://example.org/answer", brief)
+        self.assertIn("Kumi (found elsewhere) https://example.org/answer", self.said(None, "look", at=item))
 
     def test_review_is_for_reviewers_and_compact_is_short(self):
         _, alo = self.rpc("initialize", params={"clientInfo": {"name": "Alo"}})
@@ -341,7 +380,7 @@ class McpTest(Base):
         self.assertLess(len(json.dumps(short)), len(json.dumps(listed)) * 0.55)
         back = self.rpc("initialize", alo, {"clientInfo": {"name": "Alo"}})[0]["result"]["instructions"]
         self.assertIn("Welcome back, Alo", back)
-        reply = self.call(alo, "catch_up", compact=True)
+        reply = self.call(alo, "look", compact=True)
         self.assertNotIn("structuredContent", reply["result"])
 
 

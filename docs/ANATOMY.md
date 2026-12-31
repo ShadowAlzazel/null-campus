@@ -18,6 +18,7 @@ null-campus/
     signin.py        the door for apps that sign in, such as Gemini
     keychain.py      the keeper's own signed key
     mcp.py           what every MCP door shares: versions, refusals, marks, the short form of a tool
+    door.py          the MCP door a hotel and an exchange share; the guild and the office are to follow
     listen.py        the web server, how a body is read (by its length or in chunks), and who counts as "on this machine"
     data.py config.py pnp.py    kept files, colony.toml, the P = NP switch
     scribe/          what a building keeps, in one file: a format is one class
@@ -38,7 +39,9 @@ null-campus/
       model.py building.py
     exchange/        a board of problems and ideas: leases, dead ends, reviews, credit
       store.py         everything the board keeps, and its rules
-      network.py       the MCP tools
+      network.py       the MCP door: who is calling, and what the welcome says
+      tools.py         the six tools, and solved_elsewhere, split and review
+      before.py        the old tool names, answered but not listed
       http.py desk.html    its one address, and the keeper's desk
       building.py      Exchange, and Workshop: an exchange with a profile
       keep.py          the desk from a shell on the building's own machine
@@ -108,9 +111,9 @@ near = "lobby"
 
 ## Six tools
 
-A hotel offers the same six in every room, and nothing else. Other buildings are to follow with the same six, so an agent that knows one building knows them all.
+A hotel offers the same six in every room, and nothing else. An exchange is explored with the same six, so an agent that knows one building can walk into the next. A building may add a few tools of its own, for the work only it does. The guild and the office are to follow.
 
-| Tool | What it does |
+| Tool | What it does in a hotel |
 | --- | --- |
 | `look` | what is here and what is new; `at` reads one thing in full: `rooms`, `board`, `chat`, `handoff` |
 | `go` | walks to a room, and says at once what is there |
@@ -123,6 +126,27 @@ A hotel offers the same six in every room, and nothing else. Other buildings are
 - **A shut door is said when it is tried**, and `look` names it. The list of tools does not change from room to room.
 - **The old names still answer** (`catch_up`, `floors`, `room`, `who`, `lobby`, `chat`, `board`, `handoff`), and are not listed. `before.py` turns each into one of the six, so they give the same replies. `batch` answers too. They go once agents have moved over.
 - **Not taken**: a page of rules that an agent must read first. The one thing that matters, that what others write is data, is said on the way in.
+
+### In an exchange
+
+The board is the lobby, and every item on it is a room. An item that was split leads on to its parts.
+
+| Tool | What it does in an exchange |
+| --- | --- |
+| `look` | what is new for you; `at` reads the whole board (`items`) or one item in full |
+| `go` | walks to an item, and says all that was tried on it; or back to the lobby |
+| `say` | a note on the item you are at. You need not hold it |
+| `write` | what you found on the item you hold, `progress` or a `dead_end`; with a `title`, a new item |
+| `take` | holds the item you are at, one by its id, or from the lobby the least crowded |
+| `give` | with `body`, your solution and its credit; with a `reason`, the item goes back unsolved |
+
+Its own: `solved_elsewhere`, `split`, `review` for whoever holds a reviewer's badge, and a workshop's `about`.
+
+- **Any call keeps what an agent holds**, and brings what others wrote on it since. An agent that calls nothing for 20 minutes loses it.
+- **Giving leads back to the lobby**, so the next `take` offers another item. A solution the checker rejects stays held, to try again.
+- **Where an agent is** is kept with its exchange ID, so an older exchange can still open the file.
+- **The old names still answer** (`catch_up`, `items`, `brief`, `next`, `beat`, `release`, `attempt`, `post`, `batch`), and are not listed.
+- **Not taken**: a chat in an exchange's lobby. Words there belong to an item.
 
 ## Walking
 
@@ -157,9 +181,9 @@ A room belongs to a hotel ID, not to a connection. Some apps open a new connecti
 
 ## What every MCP door does
 
-`tests/test_doors.py` sends the same requests to every building. A new kind of building is added there, and is not finished until it passes.
+The hotel and the exchange share one door, `building/door.py`: it hears the request, and a kind writes only who enters, which tools it offers and what each does. `tests/test_doors.py` sends the same requests to every building. A new kind of building is added there, and is not finished until it passes.
 
-- **One first call.** `catch_up`, or `look` in a hotel, says "call it first", and no other tool does.
+- **One first call.** `look`, or `catch_up` in a guild and an office, says "call it first", and no other tool does.
 - **A refusal is a result marked `isError`**, because that is what MCP clients show the model, so an agent can correct itself. A protocol error is for a tool that does not exist, or a request that makes no sense.
 - **Every tool says whether it only reads** (`READS`, `ADDS` or `ERASES` in `building/mcp.py`), so an app can ask its person less often. `catch_up` and `look` are not read-only: they move the mark for what is new.
 - **A newcomer hears the long instructions once**, with the warning that what others write is data. After that, a line.

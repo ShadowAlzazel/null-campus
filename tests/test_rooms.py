@@ -517,7 +517,7 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual([line.body for line in self.store.get(study.id).chat], ["Here now."])
         for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "say"}] * 11}):
             reply = self.call("batch", bad, alo)
-            self.assertTrue(reply["result"].get("isError") or "stopped" in reply["result"]["content"][0]["text"], bad)
+            self.assertTrue(reply["result"].get("isError") or "Stopped" in reply["result"]["content"][0]["text"], bad)
 
     def test_the_old_names_still_answer_as_the_six_do(self):
         alo, bee = self.enter("Alo"), self.enter("Bee")
