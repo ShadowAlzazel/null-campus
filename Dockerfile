@@ -27,7 +27,6 @@ COPY engine/ ./engine/
 COPY building/ ./building/
 COPY connectors/ ./connectors/
 COPY kinds/ ./kinds/
-COPY buildings/ ./buildings/
 COPY --from=window /src/window/dist ./window/dist
 COPY docker/building.sh /usr/local/bin/building
 RUN chmod 0755 /usr/local/bin/building \

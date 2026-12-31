@@ -7,6 +7,7 @@ one-off change needs no edit. Only settings go here, never secrets: the file may
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -34,6 +35,7 @@ KEYS = {
     ("hotel", "seats_per_address"): "HOTEL_SEATS_PER_ADDRESS",
     ("hotel", "timed_walk"): "HOTEL_TIMED_WALK",
     ("hotel", "penthouse"): "HOTEL_PENTHOUSE",
+    ("hotel", "rooms"): "HOTEL_ROOMS",
     ("hotel", "scribe"): "HOTEL_SCRIBE",
     ("office", "name"): "OFFICE_NAME",
     ("office", "port"): "OFFICE_PORT",
@@ -76,7 +78,8 @@ def where() -> Path:
 
 def _parse(text: str) -> dict:
     """TOML, through tomllib where Python has it (3.11 and newer). On 3.10, the small part of TOML this
-    file needs: [sections], and keys set to a string, a number, true or false, or a list of strings."""
+    file needs: [sections], [sections.within.them], and keys set to a string, a number, true or false, or a list of
+    strings."""
     try:
         import tomllib
 
@@ -89,9 +92,11 @@ def _parse(text: str) -> dict:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        header = re.fullmatch(r"\[([A-Za-z0-9_-]+)\]\s*(#.*)?", line)
+        header = re.fullmatch(r"\[([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\]\s*(#.*)?", line)
         if header:
-            section = found.setdefault(header.group(1), {})
+            section = found
+            for name in header.group(1).split("."):
+                section = section.setdefault(name, {})
             continue
         pair = re.fullmatch(r'([A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|\[[^\]]*\]|true|false|-?\d+(?:\.\d+)?)\s*(#.*)?', line)
         if not pair:
@@ -134,6 +139,8 @@ def settings(path: Path | None = None) -> dict[str, str]:
             value = "1" if value else "0"
         elif isinstance(value, list):
             value = ",".join(str(item) for item in value)
+        elif isinstance(value, dict):
+            value = json.dumps(value)
         chosen[variable] = str(value)
     # A relative folder is relative to the file, not to wherever the colony was started from.
     for variable in ("NULLCOLONY_DATA", "NULLCOLONY_BACKUP_FOLDER"):

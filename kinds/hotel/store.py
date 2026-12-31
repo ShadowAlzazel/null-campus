@@ -10,6 +10,7 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
+from engine import layout
 from engine import walk as walks
 from engine.graph import Graph
 from engine.verbs import Refused
@@ -105,14 +106,15 @@ class Store:
         lobby_name: str = "Lobby",
         idle_seconds: float = IDLE_SECONDS,
         seats_per_address: int = SEATS_PER_ADDRESS,
-        plan: dict | None = None,
+        timed: bool = False,
         clock=time.time,
         sleep=time.sleep,
         penthouse: bool = False,
+        rooms: dict[str, dict] | None = None,
     ):
         self.path = path
-        # The graph file, where walking takes time. Without one, go arrives at once.
-        self.plan = plan
+        self.timed = timed  # walking takes the plan's seconds; otherwise go arrives at once
+        self.rooms = rooms or {}  # what colony.toml says of rooms, by slug. What it says there, only it changes.
         self.clock, self.sleep = clock, sleep
         # A seat held by an ID that has called nothing for this long is freed. 0 keeps seats forever.
         self.idle_seconds = idle_seconds
@@ -133,13 +135,8 @@ class Store:
         self._key_tries: dict[str, deque] = {}
         self.kept = Kept(path)
         self._load(self.kept.state(newest=CHAT_HELD + 1))
-        if self._ensure():
+        if self._ensure() | self._as_written():
             self._save()
-
-    @property
-    def timed(self) -> bool:
-        """Walking takes time here."""
-        return self.plan is not None
 
     def _load(self, raw: dict) -> None:
         for item in raw.get("floors", []):
@@ -271,19 +268,70 @@ class Store:
         level = max(floor.level for floor in self.floors.values()) + 1
         floor = Floor(id=self._id("f"), name="Penthouse", level=level)
         self.floors[floor.id] = floor
-        room_id = self._id("c")
-        self.colonies[room_id] = Colony(
-            id=room_id,
-            name="Penthouse",
-            slug="penthouse",
-            intent="The keeper's home.",
-            founded_at=now(),
-            private=True,
-            key=secrets.token_urlsafe(24),
-            floor_id=floor.id,
-            doors={door: door != "who" for door in DOORS},
-        )
+        self._stand("Penthouse", "penthouse", "The keeper's home.", floor, private=True)
         return True
+
+    def _stand(self, name: str, slug: str, intent: str, floor: Floor, private: bool = False, capacity=8) -> Colony:
+        """A new room, locked with a random key if it is private."""
+        colony_id = self._id("c")
+        while colony_id in self.colonies:
+            colony_id = self._id("c")
+        colony = Colony(
+            id=colony_id,
+            name=name,
+            slug=slug,
+            intent=intent,
+            founded_at=now(),
+            private=private,
+            key=secrets.token_urlsafe(24) if private else None,
+            floor_id=floor.id,
+            capacity=_capacity(capacity),
+            doors={door: not (private and door == "who") for door in DOORS},
+        )
+        self.colonies[colony_id] = colony
+        return colony
+
+    def _floor_at(self, level: int) -> Floor:
+        """The floor at this level, made if it is not there. The Penthouse moves up to stay on top."""
+        top = self._penthouse_floor()
+        if top and top.level <= level:
+            top.level = level + 1
+        floor = next((floor for floor in self.floors.values() if floor.level == level), None)
+        if not floor:
+            floor = Floor(id=self._id("f"), name=_floor_name(level), level=level)
+            self.floors[floor.id] = floor
+        return floor
+
+    def _named(self, slug: str) -> Colony | None:
+        lobby = self._lobby_colony()
+        return next((colony for colony in self.colonies.values() if colony.slug == slug and colony is not lobby), None)
+
+    def _as_written(self) -> bool:
+        """Every room colony.toml names stands as it says. A room taken out of the file stays, and is the window's again."""
+        before = [vars(item).copy() for table in (self.floors, self.colonies) for item in table.values()]
+        for slug, said in self.rooms.items():
+            colony = self._named(slug)
+            if not colony:
+                floor = self._floor_at(said.get("floor", 2))
+                name = clip(said.get("name", slug.replace("-", " ").title()), 48)
+                colony = self._stand(name, slug, "", floor, private=bool(said.get("locked")))
+            if "floor" in said and self._level(colony) != said["floor"]:
+                colony.floor_id = self._floor_at(said["floor"]).id
+            colony.name = clip(said.get("name", colony.name), 48)
+            colony.intent = clip(said.get("about", colony.intent), 160)
+            colony.capacity = _capacity(said.get("seats", colony.capacity))
+            if said.get("locked") and not colony.private:
+                colony.private, colony.key = True, secrets.token_urlsafe(24)
+                colony.doors["who"] = False
+            self._promote(colony)
+        return before != [vars(item) for table in (self.floors, self.colonies) for item in table.values()]
+
+    def _why_cannot_change(self, colony: Colony, setting: str) -> str:
+        """What colony.toml says of a room is changed there, or the next start would undo it."""
+        said = self.rooms.get(colony.slug, {})
+        if said.get(setting, False) is False or colony is not self._named(colony.slug):
+            return ""
+        return f"colony.toml says this under [hotel.rooms.{colony.slug}]: {setting}. Change it there, then restart."
 
     def _tree(self, outside: bool) -> list[dict]:
         floors = []
@@ -422,27 +470,10 @@ class Store:
                     raise ColonyError("The lobby is the first floor. Rooms go on the floors above it.")
             else:
                 floor = self._first_upper()
-            colony_id = self._id("c")
-            while colony_id in self.colonies:
-                colony_id = self._id("c")
-            base = slugify(name)
-            slug = base
-            taken = {colony.slug for colony in self.colonies.values()}
-            if slug in taken:
-                slug = f"{base[:24]}-{colony_id[-4:]}"
-            colony = Colony(
-                id=colony_id,
-                name=name,
-                slug=slug,
-                intent=intent,
-                founded_at=now(),
-                private=private,
-                key=secrets.token_urlsafe(24) if private else None,
-                floor_id=floor.id,
-                capacity=_capacity(capacity),
-                doors={door: not (private and door == "who") for door in DOORS},
-            )
-            self.colonies[colony_id] = colony
+            slug = slugify(name)
+            if slug in {colony.slug for colony in self.colonies.values()}:
+                slug = f"{slug[:24]}-{secrets.token_hex(2)}"
+            colony = self._stand(name, slug, intent, floor, private, capacity)
             self._save()
             return colony
 
@@ -457,6 +488,9 @@ class Store:
             self.get(colony_id)
             if colony_id == self._lobby_colony().id:
                 raise ColonyError("The lobby stays. Rename the hotel to rename it.")
+            room = self.colonies[colony_id]
+            if room is self._named(room.slug) and room.slug in self.rooms:
+                raise ColonyError(f"colony.toml names this room. Take [hotel.rooms.{room.slug}] out of it and restart first.")
             del self.colonies[colony_id]
             self.sessions = {
                 key: value for key, value in self.sessions.items() if value[0] != colony_id
@@ -477,6 +511,13 @@ class Store:
                 raise ColonyError("A room needs a name.")
         with self._lock:
             colony = self.get(colony_id)
+            for setting, given, held in (
+                ("name", name, colony.name),
+                ("about", None if intent is None else clip(intent, 160), colony.intent),
+                ("seats", None if capacity is None else _capacity(capacity), colony.capacity),
+            ):
+                if given is not None and given != held and (why := self._why_cannot_change(colony, setting)):
+                    raise ColonyError(why)
             if name is not None and name != colony.name:
                 if colony is self._lobby_colony():
                     raise ColonyError("The lobby takes the hotel's name. Rename the hotel.")
@@ -490,12 +531,7 @@ class Store:
             return colony
 
     def set_capacity(self, colony_id: str, capacity: int) -> Colony:
-        with self._lock:
-            colony = self.get(colony_id)
-            colony.capacity = _capacity(capacity)
-            self._promote(colony)
-            self._save()
-            return colony
+        return self.update(colony_id, capacity=capacity)
 
     def set_door(self, colony_id: str, door: str, open_: bool) -> Colony:
         if door not in DOORS:
@@ -529,6 +565,8 @@ class Store:
         with self._lock:
             colony = self.get(colony_id)
             if colony.private:
+                if why := self._why_cannot_change(colony, "locked"):
+                    raise ColonyError(why)
                 colony.private, colony.key = False, None
                 colony.doors["who"] = True
                 self._save()
@@ -916,10 +954,22 @@ class Store:
             raise ColonyError("More than one room has that name. Use its id from floors.")
         raise ColonyError("No room by that name. Call floors to see the rooms.", 404)
 
-    def _graph(self) -> Graph:
+    def _plan(self) -> dict:
+        """Oldest room first, so a new one moves no other."""
         lobby = self._lobby_colony()
-        rooms = [(colony.id, colony.name, colony.slug, self._level(colony), colony is lobby) for colony in self.colonies.values()]
-        return Graph(self.plan or {}, rooms)
+        upstairs = sorted((colony for colony in self.colonies.values() if colony is not lobby), key=lambda colony: colony.founded_at)
+        id_of = {colony.slug: colony.id for colony in upstairs}
+        near = {id_of[slug]: id_of.get(said.get("near")) for slug, said in self.rooms.items()}
+        return layout.plan([{"id": colony.id, "name": colony.name, "floor": self._level(colony), "near": near.get(colony.id)}
+                            for colony in [lobby, *upstairs]])
+
+    def plan(self) -> dict:
+        """The hotel as a graph, for a space people see drawn. A locked room says only that it is there."""
+        with self._lock:
+            plan = self._plan()
+            for room in plan["rooms"]:
+                room["locked"] = room["id"] in self.colonies and self.colonies[room["id"]].private
+            return plan
 
     def _level(self, colony: Colony) -> int:
         floor = self.floors.get(colony.floor_id)
@@ -930,23 +980,22 @@ class Store:
             return self._level(self.get(room_id))
 
     def distances(self, room_id: str) -> dict[str, int]:
-        """Walk seconds from a room to every other room. All zero without a graph file."""
+        """Walk seconds from a room to every other room."""
         with self._lock:
-            graph = self._graph()
-            reached = graph.distances(graph.node_of[room_id])
-            return reached if self.timed else {key: 0 for key in reached}
+            reached = Graph(self._plan()).distances(room_id)
+            return {key: reached[key] for key in self.colonies}
 
     def walk_to(self, hotel_id: str, target_id: str) -> dict:
-        """Set off for a room along the shortest walk. Without a graph file, or with nowhere to walk, arrive at once."""
+        """Set off for a room along the shortest walk. Untimed, or with nowhere to walk, arrive at once."""
         with self._lock:
             target = self.get(target_id)
-            graph = self._graph()
+            graph = Graph(self._plan())
             moment = self.clock()
             walk = self.walks.get(hotel_id)
             if walk:
                 if walk["to"] == target_id:
                     return {"arrived": False, **self._shown(walk, moment)}
-                legs, started = walks.set_off(graph, "", graph.node_of[target_id], moment, walk)
+                legs, started = walks.set_off(graph, "", target_id, moment, walk)
                 name = walk["name"]
             else:
                 bound = self.sessions.get(hotel_id) or self.waiters.get(hotel_id)
@@ -954,7 +1003,7 @@ class Store:
                     raise ColonyError("You have not entered the hotel. Call initialize first, or pass your hotel ID.")
                 colony = self.colonies[bound[0]]
                 seat = next(item for item in [*colony.seats, *colony.waiting] if item.id == bound[1])
-                legs, started = walks.set_off(graph, graph.node_of[colony.id], graph.node_of[target_id], moment)
+                legs, started = walks.set_off(graph, colony.id, target_id, moment)
                 name = seat.name
             self._leave(hotel_id)
             if not self.timed or not legs:

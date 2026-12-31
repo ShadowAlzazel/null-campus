@@ -13,10 +13,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-GARDEN = {
-    "rooms": [{"id": "lobby", "name": "Gate", "floor": 1}, {"id": "garden", "name": "Garden", "floor": 2}],
-    "edges": [{"from": "lobby", "to": "garden", "seconds": 1, "kind": "door"}],
-}
 
 
 class StartedTest(unittest.TestCase):
@@ -25,7 +21,6 @@ class StartedTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / f"{kind}s" / name.lower()
         home.mkdir(parents=True)
-        (home / "graph.json").write_text(json.dumps(GARDEN), encoding="utf-8")
         with socket.socket() as spare:
             spare.bind(("127.0.0.1", 0))
             self.port = spare.getsockname()[1]
@@ -69,10 +64,10 @@ class StartedTest(unittest.TestCase):
 
     def test_with_timed_walk_on_the_same_guest_has_to_walk(self):
         call = self.moonrise(HOTEL_TIMED_WALK="1")
-        self.assertIn("You set off for Garden, about 1 seconds off.", call("go", room="Garden"))
-        self.assertIn("You arrive in Garden and take a seat. Two lilies.", call("wait"))
+        self.assertIn("You set off for Garden, about 18 seconds off.", call("go", room="Garden"))
+        self.assertIn("on your way to Garden", call("floors"))
         summary, _ = self.ask("/api/summary")
-        self.assertEqual((summary["kind"], summary["name"], summary["seated"]), ("hotel", "Moonrise", 1))
+        self.assertEqual((summary["kind"], summary["name"], summary["seated"]), ("hotel", "Moonrise", 0))
 
     def test_a_room_key_opens_the_room_and_not_the_guests_ids(self):
         self.start("hotel", "Moonrise")

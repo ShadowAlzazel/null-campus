@@ -1,12 +1,13 @@
-"""Walking: go at once, or with a graph file in real time with wait; and how every reply ends."""
+"""Walking: go at once, or with a timed walk in real time with wait; and how every reply ends."""
 
+import random
 import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from engine import graph, reply
-from kinds.hotel.building import PLAN
+from engine import layout, reply
+from engine.graph import Graph
 from kinds.hotel.network import handle_hotel
 from kinds.hotel.store import Store
 from tests.test_doors import refusal
@@ -42,7 +43,7 @@ class WalkingTest(unittest.TestCase):
 
     def first_light(self):
         return Store(Path(self.tmp.name) / "hotel_state.db", lobby_name="First Light Lobby",
-                     plan=graph.load(PLAN), clock=self.clock, sleep=self.clock.sleep)
+                     timed=True, clock=self.clock, sleep=self.clock.sleep)
 
     def enter(self, name, store=None):
         message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}}
@@ -55,11 +56,11 @@ class WalkingTest(unittest.TestCase):
     def text(self, response):
         return "\n".join(part["text"] for part in response["result"]["content"])
 
-    def test_the_lobby_to_the_study_takes_about_a_minute(self):
+    def test_the_lobby_to_the_study_takes_a_flight_and_a_hall(self):
         alo = self.enter("Alo")
         walked = self.call("go", {"room": "Study"}, alo)
-        self.assertIn("You set off for Study, about 60 seconds off. You are in the hall now.", self.text(walked))
-        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 60)
+        self.assertIn("You set off for Study, about 18 seconds off. You are on the stairs now.", self.text(walked))
+        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 18)
         self.assertEqual(self.store.get(self.store.lobby_id()).seats, [])
         self.assertEqual(self.store.get(self.study.id).seats, [])
 
@@ -69,7 +70,7 @@ class WalkingTest(unittest.TestCase):
         started = self.clock.now
         arrived = self.call("wait", {}, alo)
         self.assertIn("You arrive in Study and take a seat. A bright window and two lilies.", self.text(arrived))
-        self.assertAlmostEqual(self.clock.now - started, 60, delta=1)
+        self.assertAlmostEqual(self.clock.now - started, 18, delta=1)
         self.assertEqual([seat.name for seat in self.store.get(self.study.id).seats], ["Alo"])
 
     def test_go_takes_the_shortest_walk_and_keyed_rooms_still_need_their_key(self):
@@ -77,15 +78,15 @@ class WalkingTest(unittest.TestCase):
         refused = self.call("go", {"room": "Quiet 2-1"}, alo)
         self.assertIn("You need its key", refusal(refused))
         walked = self.call("go", {"room": "Quiet 2-1", "key": self.quiet.key}, alo)
-        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 55)
-        self.assertEqual([leg[1] for leg in self.store.walks[alo]["legs"]], ["stairs-1", "stairs-2", "quiet-2-1"])
+        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 18)
+        self.assertEqual([leg[1] for leg in self.store.walks[alo]["legs"]], ["stairs-2", self.quiet.id])
 
     def test_the_stairs_are_where_you_are_halfway(self):
         alo = self.enter("Alo")
         self.call("go", {"room": "Study"}, alo)
-        self.clock.now += 20
+        self.clock.now += 8
         floors = self.text(self.call("floors", {}, alo))
-        self.assertIn("You are on the stairs, on your way to Study, 40 seconds off.", floors)
+        self.assertIn("You are on the stairs, on your way to Study, 10 seconds off.", floors)
         self.assertIn("[on the stairs, on the way to Study ·", floors)
 
     def test_turning_back_finishes_the_edge_first(self):
@@ -93,7 +94,7 @@ class WalkingTest(unittest.TestCase):
         self.call("go", {"room": "Study"}, alo)
         self.clock.now += 5
         turned = self.call("go", {"room": "lobby"}, alo)
-        self.assertEqual(turned["result"]["structuredContent"]["walking"]["seconds"], 25)
+        self.assertEqual(turned["result"]["structuredContent"]["walking"]["seconds"], 7 + 12)
         self.call("wait", {}, alo)
         self.assertEqual([seat.name for seat in self.store.get(self.store.lobby_id()).seats], ["Alo"])
 
@@ -124,12 +125,12 @@ class WalkingTest(unittest.TestCase):
         self.assertIn("A seat came free. You sit down in Booth.", seated)
         self.assertEqual([seat.name for seat in self.store.get(booth.id).seats], ["Alo"])
 
-    def test_a_room_the_graph_does_not_name_is_reached_up_the_stairs(self):
+    def test_a_room_on_the_third_floor_is_two_flights_up(self):
         third = self.store.add_floor("Third Floor")
         self.store.found("Moon Room", "High up", floor_id=third.id)
         alo = self.enter("Alo")
         walked = self.call("go", {"room": "Moon Room"}, alo)
-        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 15 + 25 + 25 + 20)
+        self.assertEqual(walked["result"]["structuredContent"]["walking"]["seconds"], 12 + 12 + 6)
 
     def test_a_walk_survives_a_restart(self):
         alo = self.enter("Alo")
@@ -138,7 +139,7 @@ class WalkingTest(unittest.TestCase):
         self.assertEqual(again.walking(alo)["to"], "Study")
         back = handle_hotel(again, {"jsonrpc": "2.0", "id": 1, "method": "initialize"}, alo)[0]
         self.assertIn("on your way to Study", back["result"]["instructions"])
-        self.clock.now += 61
+        self.clock.now += 19
         again.sweep()
         self.assertEqual([seat.name for seat in again.get(self.study.id).seats], ["Alo"])
 
@@ -155,7 +156,7 @@ class WalkingTest(unittest.TestCase):
             lines = said["content"][-1]["text"].splitlines()
             self.assertRegex(lines[-1], r"^\[First Light Lobby · floor 1 · \w+, [a-z ]+ · dawn in \d+ (minutes|hours)\]$")
             self.assertIn("You could:", lines)
-            self.assertIn("Walk to Study, about 60 seconds off.", said["structuredContent"]["suggestions"])
+            self.assertIn("Walk to Study, about 18 seconds off.", said["structuredContent"]["suggestions"])
             self.assertTrue(2 <= len(said["structuredContent"]["suggestions"]) <= 3)
 
         done = self.call("batch", {"calls": [{"tool": "floors"}, {"tool": "catch_up"}]}, alo)
@@ -164,7 +165,7 @@ class WalkingTest(unittest.TestCase):
     def test_floors_say_how_far_off_each_room_is(self):
         alo = self.enter("Alo")
         floors = self.text(self.call("floors", {}, alo))
-        self.assertIn("Study, 60 seconds off", floors)
+        self.assertIn("Study, 18 seconds off", floors)
 
     def test_the_status_line_reads_the_hotels_clock(self):
         moment = time.mktime((2026, 12, 25, 5, 19, 0, 0, 0, -1))
@@ -216,17 +217,33 @@ class AtOnceTest(unittest.TestCase):
         self.assertEqual([seat.name for seat in off.get(self.study.id).seats], ["Alo"])
 
 
-class GraphTest(unittest.TestCase):
-    def test_another_building_is_only_another_graph_file(self):
-        plan = {
-            "rooms": [{"id": "lobby", "name": "Gate", "floor": 1}, {"id": "garden", "name": "Garden", "floor": 1}],
-            "edges": [{"from": "lobby", "to": "garden", "seconds": 30, "kind": "hall", "one_way": True}],
-        }
-        walk = graph.Graph(plan, [("c1", "Gate", "gate", 1, True), ("c2", "Garden", "garden", 1, False)])
-        self.assertEqual(walk.route("lobby", "garden"), [["lobby", "garden", 30, "hall"]])
-        self.assertEqual(walk.distances("lobby"), {"c1": 0, "c2": 30})
-        with self.assertRaises(ValueError):
-            walk.route("garden", "lobby")
+class LayoutTest(unittest.TestCase):
+    """No map is drawn: the plan comes from each room's floor and what it is near."""
+
+    def made_up(self, seed):
+        dice = random.Random(seed)
+        rooms = [{"id": "0", "name": "Lobby", "floor": 1, "near": None}]
+        for number in range(1, dice.randint(2, 50)):
+            # Near any room at all, older or newer, so some lead round in a circle.
+            rooms.append({"id": str(number), "name": f"Room {number}", "floor": dice.randint(2, 5), "near": str(dice.randint(0, 50))})
+        return rooms
+
+    def test_no_two_rooms_overlap_and_a_new_one_moves_no_other(self):
+        for seed in range(200):
+            rooms = self.made_up(seed)
+            plan = layout.plan(rooms)
+            where = {node["id"]: (node["floor"], node["x"], node["y"]) for node in plan["rooms"]}
+            self.assertEqual(len(set(where.values())), len(where), seed)
+            self.assertEqual(set(Graph(plan).distances("0")), set(where), "every room can be walked to")
+            more = layout.plan([*rooms, {"id": "new", "name": "New", "floor": 3, "near": str(seed % 9)}])
+            after = {node["id"]: (node["floor"], node["x"], node["y"]) for node in more["rooms"]}
+            self.assertEqual({key: after[key] for key in where}, where, seed)
+
+    def test_a_walk_goes_on_from_the_entrance_when_the_room_it_passed_is_gone(self):
+        rooms = [{"id": "0", "name": "Lobby", "floor": 1}, {"id": "a", "name": "A", "floor": 2}, {"id": "b", "name": "B", "floor": 2, "near": "a"}]
+        walk = Graph(layout.plan(rooms))
+        self.assertEqual([leg[1] for leg in walk.route("0", "b")], ["stairs-2", "a", "b"])
+        self.assertEqual(walk.route("gone", "b"), walk.route("0", "b"))
 
 
 if __name__ == "__main__":
