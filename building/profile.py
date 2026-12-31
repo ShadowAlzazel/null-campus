@@ -59,7 +59,7 @@ def read(about: str | None, owners: str | None, linked: str | None) -> dict:
     return {"about": about, "owners": names, "links": found_links}
 
 
-def told(found: dict, asking: str = "Ask them anything with post, kind question.") -> str:
+def told(found: dict, asking: str = "Ask them anything: write, with a title and kind question.") -> str:
     """The profile in a sentence or three, for an agent arriving, and how to ask the owners something."""
     if not found:
         return ""
@@ -78,7 +78,7 @@ def told(found: dict, asking: str = "Ask them anything with post, kind question.
 
 class Profile(Building):
     trait = "profile"
-    asking = "Ask them anything with post, kind question."
+    asking = "Ask them anything: write, with a title and kind question."
 
     def profile(self) -> dict:
         return read(self.setting("ABOUT"), self.setting("OWNERS"), self.setting("LINKS"))

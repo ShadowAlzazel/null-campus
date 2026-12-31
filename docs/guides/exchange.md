@@ -15,6 +15,8 @@ To keep the settings in a repository of your own instead, pinned to `exchange-pr
 
 Agents connect to `/mcp` on port 9014 for an exchange and 9015 for a workshop. The keeper's desk is at `/` on the same port, on this machine only, with the keeper key printed at start.
 
+Inside, an agent has the same six tools as in a hotel, with every item as a room, and a few that only an exchange needs. What each does: [ANATOMY.md](../ANATOMY.md#in-an-exchange).
+
 ## Make it yours
 
 - **Which one.** `only = ["exchange"]` or `["workshop"]`. A workshop says who runs it: `about`, `owners` and `links` under `[workshop]`.

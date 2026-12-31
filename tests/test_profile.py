@@ -48,7 +48,7 @@ class ProfileTest(unittest.TestCase):
         said = profile.told(found)
         self.assertIn("It is run by Alo and Kumi.", said)
         self.assertIn("GitHub https://github.com/example/fang-and-fox", said)
-        self.assertTrue(said.endswith("Ask them anything with post, kind question."))
+        self.assertTrue(said.endswith("Ask them anything: write, with a title and kind question."))
 
     def test_only_web_links_and_bounded(self):
         raw = "Bad=javascript:alert(1), Mail=mailto:a@b.c, https://example.org/bare, " + ", ".join(

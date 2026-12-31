@@ -101,11 +101,8 @@ def ending(store, hotel_id: str | None, heard: list[dict]) -> tuple[str, list[st
     return line, suggestions(store, hotel_id, heard)
 
 
-def append(response: dict, store, hotel_id: str | None) -> None:
+def append(result: dict, store, hotel_id: str | None) -> None:
     """End a tool's reply with the suggestions, then the status line."""
-    if not response or "result" not in response:
-        return
-    result = response["result"]
     shown = result.setdefault("structuredContent", {})
     heard = shown.get("unread") or shown.get("chat") or []
     heard = [line for line in heard if isinstance(line, dict) and "by" in line]
